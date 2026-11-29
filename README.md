@@ -175,4 +175,4 @@ MIT, see [LICENSE](LICENSE).
 
 The bundled sample, `public/sample/benchy-low-poly.stl`, is a reduced-triangle version of #3DBenchy by [Creative Tools](https://www.3dbenchy.com/), and is not covered by that licence. #3DBenchy is published under CC BY-ND 4.0: attribution is required, and the licence does not cover redistribution of modified versions such as this reduced one. Deleting `public/sample/` is enough to fall back to the empty viewport.
 
-The IBM Plex fonts in `src/styles/fonts/` are subsets of IBM's originals and are under the SIL Open Font License 1.1, included as `src/styles/fonts/OFL.txt`.
+The IBM Plex fonts in `src/styles/fonts/` are IBM's own woff2 files, unmodified (from `@ibm/plex-sans` 2.0.0 and `@ibm/plex-mono` 2.5.0), and are under the SIL Open Font License 1.1, included as `src/styles/fonts/OFL.txt`.
