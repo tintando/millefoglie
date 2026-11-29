@@ -17,6 +17,7 @@ export class ThemeManager {
   private resolved: ResolvedTheme;
   private mediaQuery: MediaQueryList;
   private listeners: Array<(theme: ResolvedTheme) => void> = [];
+  private preferenceListeners: Array<(preference: ThemePref) => void> = [];
 
   constructor() {
     this.mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -53,7 +54,15 @@ export class ThemeManager {
       // Private browsing / storage disabled - preference just won't persist
     }
 
+    for (const listener of this.preferenceListeners) {
+      listener(preference);
+    }
     this.applyResolved();
+  }
+
+  /** Runs whenever the chosen preference (light, dark or auto) changes. */
+  onPreferenceChange(callback: (preference: ThemePref) => void): void {
+    this.preferenceListeners.push(callback);
   }
 
   /** Flips to the opposite of whatever is showing, as an explicit override. */

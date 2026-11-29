@@ -8,7 +8,9 @@ import { ControlPanel } from './components/ControlPanel';
 import { LayerNavigator } from './components/LayerNavigator';
 import { RodTool } from './components/RodTool';
 import { HelpOverlay } from './components/HelpOverlay';
-import { ThemeManager } from './ui/ThemeManager';
+import { SheetPreview } from './components/SheetPreview';
+import { ThemeManager, ThemePref } from './ui/ThemeManager';
+import { segmented } from './ui/controls';
 import { isInputFocused } from './ui/domUtils';
 import { Slicer } from './core/Slicer';
 import { previewRodHoles } from './core/AlignmentRodManager';
@@ -29,6 +31,7 @@ export class App {
   private layerNavigator: LayerNavigator;
   private rodTool: RodTool;
   private helpOverlay: HelpOverlay;
+  private sheetPreview: SheetPreview;
 
   private slicer: Slicer | null = null;
   private sliceResult: SliceResult | null = null;
@@ -72,7 +75,11 @@ export class App {
   private loadBtn: HTMLButtonElement;
   private fileInput: HTMLInputElement;
   private dropZone: HTMLElement;
-  private viewModeBtn: HTMLButtonElement;
+  private setViewModeSeg: (value: string) => void = () => {};
+  private setNavModeSeg: (value: string) => void = () => {};
+  private statusDot: HTMLElement;
+  private statusLine: HTMLElement;
+  private modelName: HTMLElement;
   private downloadCurrentSVGBtn: HTMLButtonElement;
   private saveProjectBtn: HTMLButtonElement;
   private openProjectBtn: HTMLButtonElement;
@@ -80,7 +87,6 @@ export class App {
   private statusStats: HTMLElement;
   private emptyState: HTMLElement;
   private previewPanel: HTMLElement;
-  private navModeBtn: HTMLButtonElement;
 
   constructor() {
     // Theme first: Viewer3D needs the resolved theme to build its scene with
@@ -92,7 +98,9 @@ export class App {
     this.statusStats = document.getElementById('status-stats') as HTMLElement;
     this.emptyState = document.getElementById('empty-state') as HTMLElement;
     this.previewPanel = document.getElementById('preview-panel') as HTMLElement;
-    this.navModeBtn = document.getElementById('nav-mode-btn') as HTMLButtonElement;
+    this.statusDot = document.getElementById('status-dot') as HTMLElement;
+    this.statusLine = this.statusBar.parentElement as HTMLElement;
+    this.modelName = document.getElementById('model-name') as HTMLElement;
     this.packingProgress = document.getElementById('packing-progress') as HTMLElement;
     this.packingProgressFill = document.getElementById('packing-progress-fill') as HTMLElement;
     this.packingProgressText = document.getElementById('packing-progress-text') as HTMLElement;
@@ -104,7 +112,6 @@ export class App {
     this.loadBtn = document.getElementById('load-btn') as HTMLButtonElement;
     this.fileInput = document.getElementById('file-input') as HTMLInputElement;
     this.dropZone = document.querySelector('.drop-zone') as HTMLElement;
-    this.viewModeBtn = document.getElementById('view-mode-btn') as HTMLButtonElement;
     this.downloadCurrentSVGBtn = document.getElementById('download-current-svg') as HTMLButtonElement;
     this.saveProjectBtn = document.getElementById('save-project-btn') as HTMLButtonElement;
     this.openProjectBtn = document.getElementById('open-project-btn') as HTMLButtonElement;
@@ -121,6 +128,10 @@ export class App {
     this.layerNavigator = new LayerNavigator();
     this.rodTool = new RodTool();
     this.helpOverlay = new HelpOverlay();
+    this.sheetPreview = new SheetPreview(
+      document.getElementById('sheets-container') as HTMLElement,
+      document.getElementById('sheets-meta') as HTMLElement,
+    );
 
     this.themeManager.onChange((resolved) => {
       this.viewer3D.setTheme(resolved);
@@ -180,25 +191,48 @@ export class App {
       }
     });
 
-    // View mode toggle
-    this.viewModeBtn.addEventListener('click', () => {
-      this.viewer3D.toggleViewMode();
-    });
+    // What the model frame shows: the model, or its paper layers
+    this.setViewModeSeg = segmented(
+      document.getElementById('view-mode-seg') as HTMLElement,
+      [
+        { value: 'original', label: 'model', title: 'The model as loaded (V)' },
+        { value: 'slices', label: 'layers', title: 'The stack of paper layers, cut at the current layer (V)' },
+      ],
+      (mode) => {
+        if (mode !== this.viewer3D.getViewMode()) this.viewer3D.toggleViewMode();
+      },
+    );
+    this.setViewModeSeg(this.viewer3D.getViewMode());
 
     // Empty state doubles as a click target for loading a model
     this.emptyState.addEventListener('click', () => this.fileInput.click());
 
-    // Theme + help
-    const themeBtn = document.getElementById('theme-btn') as HTMLButtonElement;
-    themeBtn.addEventListener('click', () => this.themeManager.toggle());
+    // Theme: a plain text control, light · dark · auto
+    const setThemeSeg = segmented(
+      document.getElementById('theme-seg') as HTMLElement,
+      [
+        { value: 'light', label: 'light' },
+        { value: 'dark', label: 'dark' },
+        { value: 'system', label: 'auto', title: 'Follow the system setting' },
+      ],
+      (pref) => this.themeManager.setPreference(pref as ThemePref),
+    );
+    setThemeSeg(this.themeManager.getPreference());
+    this.themeManager.onPreferenceChange((pref) => setThemeSeg(pref));
 
     const helpBtn = document.getElementById('help-btn') as HTMLButtonElement;
     helpBtn.addEventListener('click', () => this.helpOverlay.toggle());
 
     // Navigation mode
-    this.navModeBtn.addEventListener('click', () => {
-      this.viewer3D.setNavMode(this.viewer3D.getNavMode() === 'orbit' ? 'fly' : 'orbit');
-    });
+    this.setNavModeSeg = segmented(
+      document.getElementById('nav-mode-seg') as HTMLElement,
+      [
+        { value: 'orbit', label: 'orbit', title: 'Turn the camera around the model (C)' },
+        { value: 'fly', label: 'fly', title: 'Move freely through the model (C)' },
+      ],
+      (mode) => this.viewer3D.setNavMode(mode as NavMode),
+    );
+    this.setNavModeSeg(this.viewer3D.getNavMode());
 
     // Zoom to fit
     const fitViewBtn = document.getElementById('fit-view-btn') as HTMLButtonElement;
@@ -228,18 +262,13 @@ export class App {
     });
 
     // Symmetry mode
-    const symmetryBtn = document.getElementById('symmetry-btn') as HTMLButtonElement;
-    const symmetryDropdown = document.getElementById('symmetry-dropdown') as HTMLElement;
     const symmetryEnabled = document.getElementById('symmetry-enabled') as HTMLInputElement;
     const symmetryAxisInputs = document.querySelectorAll('input[name="symmetry-axis"]') as NodeListOf<HTMLInputElement>;
 
-    symmetryBtn.addEventListener('click', () => {
-      symmetryDropdown.classList.toggle('visible');
-    });
-
     const applySymmetryEnabled = () => {
       this.rodTool.setSymmetryEnabled(symmetryEnabled.checked);
-      symmetryBtn.classList.toggle('active', symmetryEnabled.checked);
+      // The axis only matters while mirroring is on
+      symmetryAxisInputs.forEach((input) => { input.disabled = !symmetryEnabled.checked; });
       this.viewer3D.setSymmetryEnabled(symmetryEnabled.checked);
     };
     symmetryEnabled.addEventListener('change', applySymmetryEnabled);
@@ -374,10 +403,7 @@ export class App {
   }
 
   private handleNavModeChanged(mode: NavMode): void {
-    this.navModeBtn.classList.toggle('fly', mode === 'fly');
-    this.navModeBtn.title = mode === 'orbit'
-      ? 'Navigation: Orbit (C to switch)'
-      : 'Navigation: Fly (C to switch)';
+    this.setNavModeSeg(mode);
     this.setStatus(mode === 'orbit'
       ? 'Orbit navigation: drag to orbit, right-drag to pan, wheel to zoom'
       : 'Fly navigation: WASD to move, right-drag to look');
@@ -440,6 +466,8 @@ export class App {
 
     // Extract filename without extension for use as project name
     this.currentProjectName = file.name.replace(/\.stl$/i, '');
+    this.modelName.textContent = file.name;
+    this.modelName.title = file.name;
 
     this.setStatus(`Loading ${file.name}...`);
     this.showProgress('Loading model...', 0);
@@ -463,6 +491,7 @@ export class App {
     this.slicer = new Slicer(mesh);
     this.rodTool.clearRods();
     this.controlPanel.updateRodList([]);
+    this.sheetPreview.clear();
     this.showModelLoadedUI();
 
     // Set model center for symmetry
@@ -502,6 +531,7 @@ export class App {
       this.lastRenderedHoleKey = this.rodHoleKey(preview.rodHoles);
       this.layerPreview.render(preview);
       this.viewer3D.setSlicePlaneHeight(slice.zHeight);
+      this.viewer3D.setCurrentLayer(slice);
       this.viewer3D.highlightFloatingSections(slice, this.controlPanel.getShowFloating());
     }
   }
@@ -574,16 +604,7 @@ export class App {
   }
 
   private handleViewModeChanged(mode: 'original' | 'slices'): void {
-    const icon3d = this.viewModeBtn.querySelector('.icon-3d') as SVGElement;
-    const iconSlices = this.viewModeBtn.querySelector('.icon-slices') as SVGElement;
-
-    if (mode === 'original') {
-      icon3d.style.display = 'block';
-      iconSlices.style.display = 'none';
-    } else {
-      icon3d.style.display = 'none';
-      iconSlices.style.display = 'block';
-    }
+    this.setViewModeSeg(mode);
   }
 
   private handleRodPlaced(x: number, y: number): void {
@@ -599,7 +620,8 @@ export class App {
 
     // Update control panel selection and slider
     const rod = rodId ? this.rodTool.getRodById(rodId) : null;
-    this.controlPanel.setSelectedRod(rodId, rod?.diameter);
+    const rodNumber = rodId ? this.rodTool.getRods().findIndex((r) => r.id === rodId) + 1 : 0;
+    this.controlPanel.setSelectedRod(rodId, rod?.diameter, rodNumber > 0 ? `rod ${rodNumber}` : undefined);
     this.controlPanel.updateRodList(this.rodTool.getRods(), this.rodTool.hasPending(), rodId);
   }
 
@@ -717,8 +739,7 @@ export class App {
         this.pendingThreeQuarterLayer = false;
 
         this.setStatus(
-          `Sliced into ${this.sliceResult.layerCount} layers | ` +
-          `Thickness: ${config.thickness.toFixed(2)}mm`
+          `Sliced into ${this.sliceResult.layerCount} layers of ${config.thickness.toFixed(2)} mm`
         );
 
         this.hideProgress();
@@ -830,7 +851,8 @@ export class App {
         return;
       }
 
-      // Export as ZIP with blocking overlay
+      // Draw the sheets on screen, then export them as a ZIP
+      this.sheetPreview.show(result.sheets, config, exportConfig.paperSize.name, result.unplacedPieces.length);
       this.showProgress('Generating SVGs...', 0);
       await this.packedSVGExporter.downloadAllSheets(result.sheets, `${this.currentProjectName}_packed.zip`);
       this.hideProgress();
@@ -912,6 +934,8 @@ export class App {
 
     // Extract filename without extension for use as project name
     this.currentProjectName = file.name.replace(/\.mfp$/i, '');
+    this.modelName.textContent = file.name;
+    this.modelName.title = file.name;
 
     this.setStatus(`Loading project ${file.name}...`);
     this.showProgress('Loading project...', 0);
@@ -972,7 +996,7 @@ export class App {
       this.reslice(() => {
         this.setMeshStats(mesh);
         this.setStatus(
-          `Loaded project ${this.currentProjectName}.mfp | ${project.rods.length} rods`
+          `Loaded project ${this.currentProjectName}.mfp · ${project.rods.length} rods`
         );
         this.hideProgress();
       });
@@ -982,8 +1006,16 @@ export class App {
     }
   }
 
+  /**
+   * One meta line: a dot (live while working, rose when something needs
+   * attention, off at rest), the message, and the model's numbers.
+   */
   private setStatus(message: string): void {
     this.statusBar.textContent = message;
+    const attention = /error|could not|too large|cancelled|no pieces|please/i.test(message);
+    const working = /\.\.\.$|^packing/i.test(message);
+    this.statusLine.classList.toggle('attn', attention);
+    this.statusDot.className = 'dot' + (attention ? ' dot-attn' : working ? ' dot-live' : '');
   }
 
   /**
@@ -1016,7 +1048,7 @@ export class App {
   private showPackingProgress(): void {
     this.packingStartTime = Date.now();
     this.packingProgressFill.style.width = '0%';
-    this.packingProgressText.textContent = '0/0 pieces, 0 sheets';
+    this.packingProgressText.textContent = '0 / 0 pieces · 0 sheets';
     this.packingProgressTime.textContent = '0:00';
     this.packingProgress.classList.add('visible');
 
@@ -1029,7 +1061,7 @@ export class App {
   private updatePackingProgress(current: number, total: number, sheets: number): void {
     const percent = total > 0 ? (current / total) * 100 : 0;
     this.packingProgressFill.style.width = `${percent}%`;
-    this.packingProgressText.textContent = `${current}/${total} pieces, ${sheets} sheet${sheets !== 1 ? 's' : ''}`;
+    this.packingProgressText.textContent = `${current} / ${total} pieces · ${sheets} sheet${sheets !== 1 ? 's' : ''}`;
   }
 
   private hidePackingProgress(): void {

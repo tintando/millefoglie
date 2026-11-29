@@ -1,6 +1,7 @@
 import { PAPER_SIZES, ExportConfig, DEFAULT_EXPORT_CONFIG, PackingExportConfig, DEFAULT_PACKING_EXPORT_CONFIG, PaperSize } from '../types/export';
 import { SliceConfig } from '../types/slice';
 import { AlignmentRod } from '../types/rod';
+import { Ruler, segmentedSelect, bindNumberDefaults, setReadout, syncControls } from '../ui/controls';
 
 export interface ControlPanelEvents {
   onThicknessChange?: (thickness: number) => void;
@@ -40,6 +41,9 @@ export class ControlPanel {
   private rodDiameterValue: HTMLElement;
   private rodList: HTMLElement;
   private applyRodChangesBtn: HTMLButtonElement | null = null;
+  private applyRodNote: HTMLElement | null = null;
+  private rodDiameterNote: HTMLElement | null;
+  private updatePaperNote: () => void = () => {};
   private exportZIPBtn: HTMLButtonElement;
   private exportPackedBtn: HTMLButtonElement;
 
@@ -63,6 +67,7 @@ export class ControlPanel {
     this.rodDiameterSlider = document.getElementById('rod-diameter') as HTMLInputElement;
     this.rodDiameterValue = document.getElementById('rod-diameter-value') as HTMLElement;
     this.rodList = document.getElementById('rod-list') as HTMLElement;
+    this.rodDiameterNote = document.getElementById('rod-diameter-note');
     this.exportZIPBtn = document.getElementById('export-zip') as HTMLButtonElement;
     this.exportPackedBtn = document.getElementById('export-packed') as HTMLButtonElement;
 
@@ -73,23 +78,42 @@ export class ControlPanel {
 
     this.setupEventListeners();
 
+    // Drawn controls over the native inputs
+    new Ruler(this.thicknessSlider, { defaultValue: 0.5, valueEl: this.thicknessValue, majors: 5 });
+    new Ruler(this.rodDiameterSlider, { defaultValue: 1.5, valueEl: this.rodDiameterValue, majors: 5 });
+    segmentedSelect(this.paperSizeSelect, document.getElementById('paper-size-seg') as HTMLElement);
+    bindNumberDefaults(document.getElementById('controls-container') ?? document);
+
+    // The sheet's size, as a readout under the segmented line
+    const updatePaperNote = () => {
+      const note = document.getElementById('paper-size-note');
+      if (!note) return;
+      const { paperSize } = this.getExportConfig();
+      note.innerHTML = `<span class="mono">${paperSize.width} × ${paperSize.height}</span> mm`;
+    };
+    this.paperSizeSelect.addEventListener('change', updatePaperNote);
+    this.customPaperWidthInput.addEventListener('input', updatePaperNote);
+    this.customPaperHeightInput.addEventListener('input', updatePaperNote);
+    this.updatePaperNote = updatePaperNote;
+    updatePaperNote();
+
     // Initialize custom paper size visibility based on current selection
     this.customPaperSizeDiv.style.display = this.paperSizeSelect.value === 'custom' ? 'block' : 'none';
 
     // Sync slider displays with actual values (fixes browser caching issues)
     const thickness = parseFloat(this.thicknessSlider.value);
-    this.thicknessValue.textContent = `${thickness.toFixed(2)} mm`;
+    setReadout(this.thicknessValue, thickness.toFixed(2), 'mm');
 
     this.rodDiameter = parseFloat(this.rodDiameterSlider.value);
     this.defaultDiameter = this.rodDiameter;
-    this.rodDiameterValue.textContent = `${this.rodDiameter.toFixed(1)} mm`;
+    setReadout(this.rodDiameterValue, this.rodDiameter.toFixed(1), 'mm');
   }
 
   private setupEventListeners(): void {
     // Thickness slider - update display on input, but only fire change event on release
     this.thicknessSlider.addEventListener('input', () => {
       const value = parseFloat(this.thicknessSlider.value);
-      this.thicknessValue.textContent = `${value.toFixed(2)} mm`;
+      setReadout(this.thicknessValue, value.toFixed(2), 'mm');
     });
 
     this.thicknessSlider.addEventListener('change', () => {
@@ -155,7 +179,7 @@ export class ControlPanel {
     // Rod diameter
     this.rodDiameterSlider.addEventListener('input', () => {
       this.rodDiameter = parseFloat(this.rodDiameterSlider.value);
-      this.rodDiameterValue.textContent = `${this.rodDiameter.toFixed(1)} mm`;
+      setReadout(this.rodDiameterValue, this.rodDiameter.toFixed(1), 'mm');
 
       if (this.selectedRodId) {
         // Adjust diameter of selected rod
@@ -241,49 +265,51 @@ export class ControlPanel {
     this.rodList.innerHTML = '';
 
     if (rods.length === 0) {
-      this.rodList.innerHTML = '<div class="empty-hint">No rods placed</div>';
+      this.rodList.innerHTML = '<p class="note">no rods yet · press + Rod above the model, then click on it</p>';
       this.applyRodChangesBtn = null;
+      this.applyRodNote = null;
       return;
     }
 
+    const fmt = (n: number) => n.toFixed(1).replace('-', '\u2212');
+
     rods.forEach((rod, index) => {
       const item = document.createElement('div');
-      item.className = 'rod-item' + (rod.id === selectedRodId ? ' selected' : '');
-      item.style.cursor = 'pointer';
-      const zRange = `Z: ${(rod.bottomZ * 100).toFixed(0)}%-${(rod.topZ * 100).toFixed(0)}%`;
       const isHidden = rod.hidden ?? false;
+      item.className = 'rod-item' + (rod.id === selectedRodId ? ' selected' : '') + (isHidden ? ' is-hidden' : '');
+      item.setAttribute('role', 'button');
+      item.tabIndex = 0;
+      item.title = rod.id === selectedRodId ? 'Selected: click to deselect' : 'Click to select this rod';
       item.innerHTML = `
-        <span><strong>Rod ${index + 1}</strong> (${rod.position.x.toFixed(1)}, ${rod.position.y.toFixed(1)}) ${zRange}</span>
-        <div class="rod-actions">
-          <button class="visibility-btn${isHidden ? ' hidden' : ''}" data-rod-id="${rod.id}" title="${isHidden ? 'Show rod' : 'Hide rod'}">
-            <svg class="eye-open" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-              <circle cx="12" cy="12" r="3"/>
-            </svg>
-            <svg class="eye-closed" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
-              <line x1="1" y1="1" x2="23" y2="23"/>
-            </svg>
-          </button>
-          <button class="delete-btn" data-rod-id="${rod.id}" title="Delete rod">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-            </svg>
-          </button>
-        </div>
+        <span class="rod-name">Rod ${index + 1}</span>
+        <span class="rod-coords"><span>${fmt(rod.position.x)}, ${fmt(rod.position.y)}<span class="u">mm</span></span>
+          <span>z ${(rod.bottomZ * 100).toFixed(0)} to ${(rod.topZ * 100).toFixed(0)}<span class="u">%</span></span></span>
+        <span class="rod-actions">
+          <button type="button" class="link-btn visibility-btn" data-rod-id="${rod.id}" title="${isHidden ? 'Show this rod' : 'Hide this rod'}">${isHidden ? 'Show' : 'Hide'}</button>
+          <button type="button" class="link-btn btn-destructive delete-btn" data-rod-id="${rod.id}" title="Delete this rod">Delete</button>
+        </span>
       `;
+
+      const toggleSelect = () => {
+        // Toggle selection: deselect if already selected
+        if (rod.id === selectedRodId) {
+          this.events.onRodSelect?.(null);
+        } else {
+          this.events.onRodSelect?.(rod.id);
+        }
+      };
 
       // Click anywhere on item to select/deselect (except action buttons)
       item.addEventListener('click', (e) => {
         const target = e.target as HTMLElement;
         const isActionBtn = target.closest('.delete-btn') !== null || target.closest('.visibility-btn') !== null;
-        if (!isActionBtn) {
-          // Toggle selection: deselect if already selected
-          if (rod.id === selectedRodId) {
-            this.events.onRodSelect?.(null);
-          } else {
-            this.events.onRodSelect?.(rod.id);
-          }
+        if (!isActionBtn) toggleSelect();
+      });
+      item.addEventListener('keydown', (e) => {
+        if (e.target !== item) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleSelect();
         }
       });
 
@@ -306,44 +332,57 @@ export class ControlPanel {
       this.rodList.appendChild(item);
     });
 
-    // Add apply button
+    // Apply button, with a note saying whether anything is staged
+    const apply = document.createElement('div');
+    apply.className = 'rod-apply';
     this.applyRodChangesBtn = document.createElement('button');
-    this.applyRodChangesBtn.className = 'btn btn-secondary';
-    this.applyRodChangesBtn.style.marginTop = '8px';
-    this.applyRodChangesBtn.textContent = 'Apply Rod Changes';
-    this.applyRodChangesBtn.disabled = !hasPendingChanges;
+    this.applyRodChangesBtn.type = 'button';
+    this.applyRodChangesBtn.className = 'btn';
+    this.applyRodChangesBtn.textContent = 'Apply rod changes';
+    this.applyRodChangesBtn.title = 'Re-slice and punch the rod holes through every layer';
     this.applyRodChangesBtn.addEventListener('click', () => {
       if (this.events.onApplyRodChanges) {
         this.events.onApplyRodChanges();
       }
     });
-    this.rodList.appendChild(this.applyRodChangesBtn);
+    this.applyRodNote = document.createElement('p');
+    this.applyRodNote.className = 'note';
+    apply.appendChild(this.applyRodChangesBtn);
+    apply.appendChild(this.applyRodNote);
+    this.rodList.appendChild(apply);
+    this.setRodChangesPending(hasPendingChanges);
   }
 
   setRodChangesPending(pending: boolean): void {
     if (this.applyRodChangesBtn) {
       this.applyRodChangesBtn.disabled = !pending;
-      if (pending) {
-        this.applyRodChangesBtn.textContent = 'Apply Rod Changes*';
-      } else {
-        this.applyRodChangesBtn.textContent = 'Apply Rod Changes';
-      }
+      this.applyRodChangesBtn.classList.toggle('pending', pending);
+    }
+    if (this.applyRodNote) {
+      this.applyRodNote.classList.toggle('pending', pending);
+      this.applyRodNote.textContent = pending
+        ? 'edits staged · the layers do not have these holes yet'
+        : 'every rod is cut into the layers';
     }
   }
 
-  setSelectedRod(rodId: string | null, diameter?: number): void {
+  setSelectedRod(rodId: string | null, diameter?: number, label?: string): void {
     this.selectedRodId = rodId;
+    if (this.rodDiameterNote) {
+      this.rodDiameterNote.textContent = rodId ? `applies to ${label ?? 'the selected rod'}` : 'applies to new rods';
+    }
     if (rodId && diameter !== undefined) {
       // Show selected rod's diameter
       this.rodDiameter = diameter;
       this.rodDiameterSlider.value = diameter.toString();
-      this.rodDiameterValue.textContent = `${diameter.toFixed(1)} mm`;
+      setReadout(this.rodDiameterValue, diameter.toFixed(1), 'mm');
     } else if (!rodId) {
       // Restore default diameter for new rods
       this.rodDiameter = this.defaultDiameter;
       this.rodDiameterSlider.value = this.defaultDiameter.toString();
-      this.rodDiameterValue.textContent = `${this.defaultDiameter.toFixed(1)} mm`;
+      setReadout(this.rodDiameterValue, this.defaultDiameter.toFixed(1), 'mm');
     }
+    syncControls();
   }
 
   setExportEnabled(enabled: boolean): void {
@@ -354,7 +393,8 @@ export class ControlPanel {
   // Setter methods for loading projects
   setSliceConfig(config: { thickness: number }): void {
     this.thicknessSlider.value = config.thickness.toString();
-    this.thicknessValue.textContent = `${config.thickness.toFixed(2)} mm`;
+    setReadout(this.thicknessValue, config.thickness.toFixed(2), 'mm');
+    syncControls();
   }
 
   setExportConfig(config: {
@@ -378,6 +418,8 @@ export class ControlPanel {
 
     this.scaleInput.value = config.scale.toString();
     this.showLabelCutCheckbox.checked = config.showLabelCut;
+    this.updatePaperNote();
+    syncControls();
   }
 
   setPackingConfig(config: {
@@ -388,6 +430,7 @@ export class ControlPanel {
     this.pieceSpacingInput.value = config.pieceSpacing.toString();
     this.numberHeightInput.value = config.numberHeight.toString();
     this.fastPackingCheckbox.checked = config.fastMode;
+    syncControls();
   }
 
   setShowFloating(show: boolean): void {
@@ -398,6 +441,7 @@ export class ControlPanel {
     this.rodDiameter = diameter;
     this.defaultDiameter = diameter;
     this.rodDiameterSlider.value = diameter.toString();
-    this.rodDiameterValue.textContent = `${diameter.toFixed(1)} mm`;
+    setReadout(this.rodDiameterValue, diameter.toFixed(1), 'mm');
+    syncControls();
   }
 }

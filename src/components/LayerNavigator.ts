@@ -1,3 +1,5 @@
+import { Ruler, setReadout } from '../ui/controls';
+
 export interface LayerNavigatorEvents {
   onLayerChange?: (layerIndex: number) => void;
 }
@@ -10,12 +12,14 @@ export class LayerNavigator {
   private layerCount: number = 0;
   private thickness: number = 0.5;
   private startZ: number = 0;
+  private ruler: Ruler;
 
   constructor() {
     this.slider = document.getElementById('layer-slider') as HTMLInputElement;
     this.layerNumberDisplay = document.getElementById('layer-number') as HTMLElement;
     this.layerHeightDisplay = document.getElementById('layer-height') as HTMLElement;
 
+    this.ruler = new Ruler(this.slider, { offset: 1, majors: 6 });
     this.setupEventListeners();
   }
 
@@ -43,12 +47,14 @@ export class LayerNavigator {
     this.slider.max = String(Math.max(0, count - 1));
     this.slider.disabled = count === 0;
 
+    this.ruler.sync();
+
     if (count > 0) {
       this.slider.value = '0';
       this.updateDisplay(0);
     } else {
-      this.layerNumberDisplay.textContent = 'Layer: 0 / 0';
-      this.layerHeightDisplay.textContent = 'Height: 0.00 mm';
+      setReadout(this.layerNumberDisplay, '0', '/ 0');
+      setReadout(this.layerHeightDisplay, '0.00', 'mm');
     }
   }
 
@@ -64,10 +70,10 @@ export class LayerNavigator {
   }
 
   private updateDisplay(layerIndex: number): void {
-    this.layerNumberDisplay.textContent = `Layer: ${layerIndex + 1} / ${this.layerCount}`;
+    setReadout(this.layerNumberDisplay, String(layerIndex + 1), `/ ${this.layerCount}`);
 
     const height = this.startZ + this.thickness / 2 + layerIndex * this.thickness;
-    this.layerHeightDisplay.textContent = `Height: ${height.toFixed(2)} mm`;
+    setReadout(this.layerHeightDisplay, height.toFixed(2).replace('-', '\u2212'), 'mm');
   }
 
   nextLayer(): void {
