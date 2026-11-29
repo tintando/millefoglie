@@ -301,6 +301,18 @@ export class ControlPanel {
 
     const fmt = (n: number) => n.toFixed(1).replace('-', '\u2212');
 
+    // The rows scroll inside a box of their own, so a long list never pushes the
+    // apply button and the groups below it off the page.
+    const count = document.createElement('p');
+    count.className = 'meta rod-count';
+    count.textContent = `${rods.length} rod${rods.length === 1 ? '' : 's'}` + (rods.length > 4 ? ' · scroll for more' : '');
+    this.rodList.appendChild(count);
+    const scroll = document.createElement('div');
+    scroll.className = 'rod-scroll';
+    scroll.tabIndex = -1;
+    this.rodList.appendChild(scroll);
+    let selectedItem: HTMLElement | null = null;
+
     rods.forEach((rod, index) => {
       const item = document.createElement('div');
       const isHidden = rod.hidden ?? false;
@@ -367,8 +379,12 @@ export class ControlPanel {
         item.classList.add('bad');
       }
 
-      this.rodList.appendChild(item);
+      scroll.appendChild(item);
+      if (rod.id === selectedRodId) selectedItem = item;
     });
+    // Keep the selected rod, or else the newest one, in view inside the list.
+    const focusItem = selectedItem ?? (scroll.lastElementChild as HTMLElement | null);
+    if (focusItem) scroll.scrollTop = focusItem.offsetTop - scroll.offsetTop - (scroll.clientHeight - focusItem.offsetHeight) / 2;
 
     // Apply button, with a note saying whether anything is staged
     const apply = document.createElement('div');

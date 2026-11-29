@@ -752,7 +752,17 @@ button.placeholder:hover .placeholder-title { text-decoration: underline 1px; te
   cursor: pointer;
   transition: background-color 120ms ease-out;
 }
-.rod-item:first-child { border-top: 1px solid var(--line-faint); }
+.rod-count { margin: 4px 0 6px; }
+.rod-scroll {
+  max-height: calc(4.5 * 68px);   /* four and a half rows, so a cut-off row says there are more */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line-faint);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.rod-scroll .rod-item:last-child { border-bottom: none; }
 .rod-item:hover { background: var(--navy-tint-2); }
 .rod-item.selected { border-left-color: var(--rose); background: var(--rose-tint); }
 .rod-name { font-weight: 500; color: var(--cobalt); white-space: nowrap; }
