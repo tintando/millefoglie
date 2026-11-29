@@ -9,6 +9,7 @@ import { LayerNavigator } from './components/LayerNavigator';
 import { RodTool } from './components/RodTool';
 import { HelpOverlay } from './components/HelpOverlay';
 import { SheetPreview } from './components/SheetPreview';
+import { StageResizer } from './ui/StageResizer';
 import { ThemeManager, ThemePref } from './ui/ThemeManager';
 import { segmented } from './ui/controls';
 import { isInputFocused } from './ui/domUtils';
@@ -18,6 +19,7 @@ import { getMeshStats } from './core/MeshProcessor';
 import { createProject, saveProject, loadProject, projectToIndexedMesh, ProjectState } from './core/ProjectManager';
 import { SVGExporter } from './export/SVGExporter';
 import { ZipExporter } from './export/ZipExporter';
+import type { PackedSheet } from './packing/types';
 import { extractPiecesFromSlices, PackedSVGExporter, DEFAULT_PACKING_CONFIG, PackingConfig, PackerWorkerClient } from './packing';
 
 /** Names the sample in the status bar, the layer SVGs and any project saved from it. */
@@ -67,6 +69,12 @@ export class App {
   private packingProgressTime: HTMLElement;
   private packingCancelBtn: HTMLButtonElement;
   private packingStartTime: number = 0;
+  /** The sheets on screen, and whether settings have moved on since. */
+  private packed: { sheets: PackedSheet[]; config: PackingConfig; totalPieces: number } | null = null;
+  private packedStale = false;
+  private sheetsPackBtn!: HTMLButtonElement;
+  private sheetsDownloadBtn!: HTMLButtonElement;
+  private sheetsStaleNote!: HTMLElement;
   private packingTimerInterval: number | null = null;
   private packingCancelled: boolean = false;
   private progressOverlay: HTMLElement;
@@ -132,6 +140,20 @@ export class App {
       document.getElementById('sheets-container') as HTMLElement,
       document.getElementById('sheets-meta') as HTMLElement,
     );
+
+    this.sheetsPackBtn = document.getElementById('sheets-pack-btn') as HTMLButtonElement;
+    this.sheetsDownloadBtn = document.getElementById('sheets-download-btn') as HTMLButtonElement;
+    this.sheetsStaleNote = document.getElementById('sheets-stale') as HTMLElement;
+    this.sheetsPackBtn.addEventListener('click', () => this.packSheets());
+    this.sheetsDownloadBtn.addEventListener('click', () => this.downloadSheets());
+
+    new StageResizer(
+      document.querySelector('.sheet-grid') as HTMLElement,
+      document.querySelector('.frame-model') as HTMLElement,
+      document.querySelector('.frame-layer') as HTMLElement,
+    );
+
+    this.controlPanel.setRodVerdict((rod) => this.viewer3D.isRodPositionValid(rod));
 
     this.themeManager.onChange((resolved) => {
       this.viewer3D.setTheme(resolved);
@@ -335,7 +357,8 @@ export class App {
       onRodVisibilityToggle: (rodId) => this.handleRodVisibilityToggle(rodId),
       onApplyRodChanges: () => this.handleApplyRodChanges(),
       onExportZIP: () => this.exportAllZIP(),
-      onExportPacked: () => this.exportPacked(),
+      onExportPacked: () => this.packSheets(),
+      onPackingSettingsChange: () => this.markSheetsStale(),
     });
 
     // Layer navigator events
@@ -492,6 +515,9 @@ export class App {
     this.rodTool.clearRods();
     this.controlPanel.updateRodList([]);
     this.sheetPreview.clear();
+    this.packed = null;
+    this.packedStale = false;
+    this.updateSheetActions();
     this.showModelLoadedUI();
 
     // Set model center for symmetry
@@ -715,6 +741,9 @@ export class App {
 
         // Enable export
         this.controlPanel.setExportEnabled(this.sliceResult.layerCount > 0);
+        // New layers (thickness, rods, a new model): packed sheets are out of date
+        this.markSheetsStale();
+        this.updateSheetActions();
         this.downloadCurrentSVGBtn.disabled = this.sliceResult.layerCount === 0;
 
         // Pick the layer to show: an explicit one-shot override wins, then
@@ -795,7 +824,39 @@ export class App {
     this.hideProgress();
   }
 
-  private async exportPacked(): Promise<void> {
+  /** Pack and Download live in the Sheets frame; Download needs current sheets. */
+  private updateSheetActions(): void {
+    const canPack = !!this.sliceResult && this.sliceResult.layerCount > 0;
+    this.sheetsPackBtn.disabled = !canPack;
+    this.sheetsPackBtn.textContent = this.packed ? 'Re-pack' : 'Pack sheets';
+    this.sheetsPackBtn.classList.toggle('pending', this.packedStale);
+    this.sheetsDownloadBtn.disabled = !this.packed || this.packedStale;
+    this.sheetsStaleNote.hidden = !(this.packed && this.packedStale);
+  }
+
+  private markSheetsStale(): void {
+    if (!this.packed || this.packedStale) return;
+    this.packedStale = true;
+    this.sheetPreview.setStale(true);
+    this.updateSheetActions();
+  }
+
+  /** Downloads exactly the sheets drawn in the Sheets frame. */
+  private async downloadSheets(): Promise<void> {
+    if (!this.packed || this.packedStale) return;
+    try {
+      this.packedSVGExporter.setConfig(this.packed.config);
+      this.showProgress('Generating SVGs...', 0);
+      await this.packedSVGExporter.downloadAllSheets(this.packed.sheets, `${this.currentProjectName}_packed.zip`);
+      this.setStatus(`Downloaded ${this.packed.sheets.length} sheets`);
+    } catch (error) {
+      this.setStatus(`Export error: ${error}`);
+    } finally {
+      this.hideProgress();
+    }
+  }
+
+  private async packSheets(): Promise<void> {
     if (!this.sliceResult) return;
 
     // Reset cancellation flag
@@ -812,7 +873,7 @@ export class App {
         pieceSpacing: packingConfig.pieceSpacing,
         rotationSteps: packingConfig.rotationSteps,
         numberHeight: packingConfig.numberHeight,
-        margin: exportConfig.margin,
+        margin: packingConfig.margin,
         strokeWidth: exportConfig.strokeWidth,
         showLabelCut: exportConfig.showLabelCut,
         fastMode: packingConfig.fastMode,
@@ -851,18 +912,19 @@ export class App {
         return;
       }
 
-      // Draw the sheets on screen, then export them as a ZIP
+      // Draw the sheets on screen; the ZIP is downloaded from there
       this.sheetPreview.show(result.sheets, config, exportConfig.paperSize.name, result.unplacedPieces.length);
-      this.showProgress('Generating SVGs...', 0);
-      await this.packedSVGExporter.downloadAllSheets(result.sheets, `${this.currentProjectName}_packed.zip`);
-      this.hideProgress();
+      this.packed = { sheets: result.sheets, config, totalPieces: result.totalPieces };
+      this.packedStale = false;
+      this.updateSheetActions();
+      document.querySelector('.frame-sheets')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
       const totalUtilization = result.sheets.reduce((sum: number, s) => sum + s.utilization, 0) / result.sheets.length;
       const elapsedTime = this.formatElapsedTime(Date.now() - this.packingStartTime);
       this.setStatus(
         `Packed ${result.totalPieces} pieces onto ${result.sheets.length} sheets ` +
         `(${(totalUtilization * 100).toFixed(0)}% utilization) in ${elapsedTime}` +
-        (result.unplacedPieces.length > 0 ? ` - ${result.unplacedPieces.length} pieces too large` : '')
+        (result.unplacedPieces.length > 0 ? `, ${result.unplacedPieces.length} pieces too large` : '')
       );
     } catch (error) {
       this.hidePackingProgress();
@@ -907,6 +969,7 @@ export class App {
           pieceSpacing: packingConfig.pieceSpacing,
           numberHeight: packingConfig.numberHeight,
           fastMode: packingConfig.fastMode,
+          margin: packingConfig.margin,
         },
         uiState: {
           showFloating: this.controlPanel.getShowFloating(),
@@ -1012,10 +1075,14 @@ export class App {
    */
   private setStatus(message: string): void {
     this.statusBar.textContent = message;
-    const attention = /error|could not|too large|cancelled|no pieces|please/i.test(message);
+    // Failures are a red verdict (the message itself says "Error"); things
+    // that only need a look, such as a cancelled run, are rose
+    const failed = /error|could not|too large|no pieces|please/i.test(message);
+    const attention = !failed && /cancelled/i.test(message);
     const working = /\.\.\.$|^packing/i.test(message);
     this.statusLine.classList.toggle('attn', attention);
-    this.statusDot.className = 'dot' + (attention ? ' dot-attn' : working ? ' dot-live' : '');
+    this.statusLine.classList.toggle('bad', failed);
+    this.statusDot.className = 'dot' + (failed ? ' dot-bad' : attention ? ' dot-attn' : working ? ' dot-live' : '');
   }
 
   /**

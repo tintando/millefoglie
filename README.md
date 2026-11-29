@@ -43,7 +43,8 @@ The name is Italian for "thousand leaves", the layered pastry.
 - **Nesting**: irregular-polygon packing with rotation, spatial-hash broad phase and polygon-distance narrow phase, run in a Web Worker with live progress and a cancel button
 - **Layer numbering**: single-stroke digits cut into each piece, size configurable
 - **Light and dark themes**: a `light · dark · auto` switch that follows the OS on auto and persists an override; the 3D scene and the drawings read the same colour tokens as the page, and export colours are fixed so they never follow the theme
-- **Packed sheets on screen**: after a packed export, every sheet is drawn as a cutting drawing from the exported SVG itself
+- **Pack on screen, then download**: packing draws every sheet first (sheet count, paper used per sheet, the layers on each, the margin dashed), from the exported SVG itself; the ZIP is downloaded from there, and a settings change marks the sheets out of date until you re-pack
+- **Sheet margin**: the border kept clear on every edge of a packed sheet, 10 mm by default
 - **Save and reload**: `.mfp` project files carry the mesh, the rods and every setting
 - **Built-in help**: <kbd>?</kbd> opens a reference covering workflow, navigation and rods
 
@@ -74,9 +75,9 @@ npm run benchmark -- --fast  # AABB-only collision, for a quick check
 
 1. **Load a model.** STL, binary or ASCII. It is centred and framed automatically.
 2. **Set layer thickness** to your paper stock, 0.5 mm for heavy card or 0.1 mm for copy paper. This decides the layer count, and the layer count decides everything else.
-3. **Place alignment rods.** Enter rod mode and the rod under the cursor is previewed before you commit it: cobalt rings where it runs inside the model, rose arcs where it breaks out, and its holes in the 2D layer preview. Click to place, drag the gizmo to fine-tune. Symmetry mirrors placements across the model's centre and keeps the pair in step from then on.
+3. **Place alignment rods.** Enter rod mode and the rod under the cursor is previewed before you commit it: green rings where it runs inside the model, red dashed arcs where it breaks out, a "✓ fits" or "✗ breaks out" label beside it, and its holes in the 2D layer preview. Click to place, drag the gizmo to fine-tune. Symmetry mirrors placements across the model's centre and keeps the pair in step from then on.
 4. **Scrub the layers.** The slider opens three-quarters up the model, where the geometry is actually interesting, and the 2D preview shows each layer exactly as it will be cut.
-5. **Export**, then cut and stack, threading your dowels through the rod holes as you go.
+5. **Pack and export.** Pack sheets lays the pieces out under Sheets first; download the ZIP from there once they look right, then cut and stack, threading your dowels through the rod holes as you go. The Model and Layer frames can be resized by dragging the divider between them and the edge below them.
 
 ![One exported sheet: pieces from many different layers nested together, each with its layer number cut into it](docs/media/packed-sheet.png)
 
@@ -107,7 +108,7 @@ npm run benchmark -- --fast  # AABB-only collision, for a quick check
 | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> | Nudge the selected rod along X / Y / Z (<kbd>Shift</kbd> reverses) |
 | <kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>Ctrl</kbd>+<kbd>O</kbd> | Save / open project |
 
-Rotation steps (12, so every 30°), the 10 mm sheet margin and the 0.2 mm cut stroke are defaults in `src/packing/types.ts` rather than UI controls.
+Rotation steps (12, so every 30°) and the 0.2 mm cut stroke are defaults in `src/packing/types.ts` rather than UI controls.
 
 </details>
 

@@ -17,6 +17,9 @@ export type ViewMode = 'original' | 'slices';
 export type NavMode = 'orbit' | 'fly';
 export type ViewPreset = 'top' | 'front' | 'right' | 'left' | 'back' | 'iso';
 
+/** What a rod position earns: inside the model over its length, or not. */
+export type RodVerdict = 'fits' | 'breaks-out' | 'misses';
+
 /** Draws the rod gizmo after everything else, so it stays on top of the model. */
 const GIZMO_RENDER_ORDER = 999;
 
@@ -36,9 +39,12 @@ interface RodProbe {
  * Scene colours, read from the CSS design tokens so the 3D view is drawn in
  * the same inks as the page and switches with the theme:
  * - structure: the sheet, grid, the model (navy tint with ink edges), handles
- * - identity: paper layers ochre, rods cobalt, floating sections violet
- * - change: the slice plane, the current layer, the rod being placed, and
- *   the selected rod are rose
+ * - identity: paper layers ochre, rods cobalt
+ * - change: the slice plane and the current layer are rose
+ * - conventions kept as people already read them: a rod placement is a
+ *   verdict (green fits, red does not), floating sections are a warning
+ *   (amber), and the rod handles use the 3D axis colours (X red, Y green,
+ *   Z blue, bottom trim orange)
  */
 interface ScenePalette {
   sheet: number;
@@ -51,8 +57,14 @@ interface ScenePalette {
   off: number;
   ochre: number;
   ochreTint: number;
-  violet: number;
-  violetTint: number;
+  ok: number;
+  bad: number;
+  warn: number;
+  axisX: number;
+  axisY: number;
+  axisZ: number;
+  axisZ2: number;
+  text: number;
   cobalt: number;
   ambientIntensity: number;
   keyIntensity: number;
@@ -71,8 +83,14 @@ function readScenePalette(theme: ResolvedTheme): ScenePalette {
     off: tokenHex('--off'),
     ochre: tokenHex('--ochre'),
     ochreTint: tokenHex('--ochre-tint'),
-    violet: tokenHex('--violet'),
-    violetTint: tokenHex('--violet-tint'),
+    ok: tokenHex('--ok'),
+    bad: tokenHex('--bad'),
+    warn: tokenHex('--warn'),
+    axisX: tokenHex('--axis-x'),
+    axisY: tokenHex('--axis-y'),
+    axisZ: tokenHex('--axis-z'),
+    axisZ2: tokenHex('--axis-z2'),
+    text: tokenHex('--text'),
     cobalt: tokenHex('--cobalt'),
     // Mostly flat light, so a tint reads as its token and the shading only
     // hints at the form; edges carry the shape, as in a drawing.
@@ -144,12 +162,12 @@ class IntersectionGeometryPool {
    * theme is applied in place rather than by rebuilding the pool.
    */
   setPalette(palette: ScenePalette): void {
-    // Inside the model the rod is fine: its own cobalt. Breaking out needs
-    // attention: rose.
-    this.greenRingMaterial.color.setHex(palette.cobalt);
-    this.greenArcMaterial.color.setHex(palette.cobalt);
-    this.redArcMaterial.color.setHex(palette.rose);
-    this.sphereMaterial.color.setHex(palette.rose);
+    // A verdict: green where the rod sits inside the model, red where it
+    // breaks out (drawn dashed as well, so it does not rest on colour alone)
+    this.greenRingMaterial.color.setHex(palette.ok);
+    this.greenArcMaterial.color.setHex(palette.ok);
+    this.redArcMaterial.color.setHex(palette.bad);
+    this.sphereMaterial.color.setHex(palette.bad);
   }
 
   reset(): void {
@@ -170,7 +188,7 @@ class IntersectionGeometryPool {
 
     // Create new ring with normalized geometry
     if (!this.fullRingGeometry) {
-      this.fullRingGeometry = new THREE.RingGeometry(0.95, 1.15, 32);
+      this.fullRingGeometry = new THREE.RingGeometry(0.95, 1.7, 32);
     }
     const ring = new THREE.Mesh(this.fullRingGeometry, this.greenRingMaterial);
     ring.scale.set(innerRadius / 0.95, innerRadius / 0.95, 1);
@@ -379,6 +397,8 @@ export class Viewer3D {
 
   // Preview rod state
   private previewRodMesh: THREE.Mesh | null = null;
+  // "✓ fits" / "✗ breaks out" next to each rod being placed
+  private verdictLabels: CSS2DObject[] = [];
   private symmetryPreviewMesh: THREE.Mesh | null = null;
   private previewRodDiameter: number = 1.5;
   private lastPreviewUpdateTime = 0;
@@ -939,10 +959,10 @@ export class Viewer3D {
       (this.currentLayerLine.material as LineMaterial).color.setHex(palette.rose);
     }
     if (this.floatingOverlay) {
-      (this.floatingOverlay.material as THREE.MeshBasicMaterial).color.setHex(palette.violet);
+      (this.floatingOverlay.material as THREE.MeshBasicMaterial).color.setHex(palette.warn);
     }
     if (this.floatingOutline) {
-      (this.floatingOutline.material as LineMaterial).color.setHex(palette.violet);
+      (this.floatingOutline.material as LineMaterial).color.setHex(palette.warn);
     }
 
     // GridHelper bakes its colours into vertex data, so it has to be rebuilt
@@ -963,15 +983,32 @@ export class Viewer3D {
     return this.theme;
   }
 
-  /** Rods are cobalt; the selected one, being acted on, is rose. */
+  /**
+   * Rods are cobalt, their identity colour. A rod whose position misses the
+   * model is a failed verdict: red, with a cross on its label. Selection is
+   * shown by the handles and a rose label, not by recolouring the rod, so a
+   * rose mark never sits against the red of a bad verdict.
+   */
   private recolourRods(): void {
     for (const [id, mesh] of this.rodMeshes) {
       const material = mesh.material as THREE.MeshLambertMaterial;
-      material.color.setHex(id === this.selectedRodId ? this.palette.rose : this.palette.cobalt);
+      const rod = mesh.userData.rodData as AlignmentRod | undefined;
+      const fits = rod ? this.isRodPositionValid(rod) : true;
+      material.color.setHex(fits ? this.palette.cobalt : this.palette.bad);
+      const label = this.rodLabels.get(id);
+      if (label) {
+        label.element.classList.toggle('selected', id === this.selectedRodId);
+        label.element.classList.toggle('bad', !fits);
+        const index = label.element.dataset.index ?? '';
+        label.element.textContent = fits ? index : `\u2717 ${index}`;
+        label.element.title = fits ? '' : 'This rod misses the model';
+      }
     }
-    for (const [id, label] of this.rodLabels) {
-      label.element.classList.toggle('selected', id === this.selectedRodId);
-    }
+  }
+
+  /** Whether a placed rod passes through the model at all. */
+  isRodPositionValid(rod: { position: { x: number; y: number } }): boolean {
+    return this.isPreviewPositionValid(rod.position.x, rod.position.y);
   }
 
   private makeLineMaterial(
@@ -1276,7 +1313,7 @@ export class Viewer3D {
     geometry.rotateX(Math.PI / 2);
 
     const material = new THREE.MeshLambertMaterial({
-      color: this.palette.rose,
+      color: this.palette.ok,
       transparent: true,
       opacity: 0.55,
       depthTest: true,
@@ -1297,9 +1334,9 @@ export class Viewer3D {
     symmetryGeometry.rotateX(Math.PI / 2);
 
     const symmetryMaterial = new THREE.MeshLambertMaterial({
-      color: this.palette.rose,
+      color: this.palette.ok,
       transparent: true,
-      opacity: 0.4,
+      opacity: 0.45,
       depthTest: true,
       depthWrite: false,
     });
@@ -1307,11 +1344,43 @@ export class Viewer3D {
     this.symmetryPreviewMesh = new THREE.Mesh(symmetryGeometry, symmetryMaterial);
     this.symmetryPreviewMesh.visible = false;
     this.scene.add(this.symmetryPreviewMesh);
+
+    for (let i = 0; i < 2; i++) {
+      const div = document.createElement('div');
+      div.className = 'verdict-label';
+      const label = new CSS2DObject(div);
+      label.visible = false;
+      this.scene.add(label);
+      this.verdictLabels.push(label);
+    }
+  }
+
+  /** Colours a rod being placed and writes its verdict next to it. */
+  private showVerdict(index: number, mesh: THREE.Mesh, x: number, y: number, verdict: RodVerdict): void {
+    const fits = verdict === 'fits';
+    (mesh.material as THREE.MeshLambertMaterial).color.setHex(fits ? this.palette.ok : this.palette.bad);
+    const label = this.verdictLabels[index];
+    if (!label || !this.boundingBox) return;
+    label.visible = true;
+    label.position.set(x, y, this.boundingBox.max.z + (this.boundingBox.max.z - this.boundingBox.min.z) * 0.08);
+    label.element.className = 'verdict-label ' + (fits ? 'ok' : 'bad');
+    label.element.textContent =
+      verdict === 'fits' ? '\u2713 fits' : verdict === 'misses' ? '\u2717 misses the model' : '\u2717 breaks out';
+  }
+
+  private hideVerdicts(): void {
+    for (const label of this.verdictLabels) label.visible = false;
   }
 
   private hidePreviewRod(): void {
     this.hidePlacementIntersection();
     this.events.onPlacementPreviewMoved?.([]);
+
+    for (const label of this.verdictLabels) {
+      this.scene.remove(label);
+      label.element.remove();
+    }
+    this.verdictLabels = [];
 
     if (this.previewRodMesh) {
       this.scene.remove(this.previewRodMesh);
@@ -1358,11 +1427,6 @@ export class Viewer3D {
       // symmetry only helps if both ends land in solid material.
       const probes = [{ x: intersectPoint.x, y: intersectPoint.y }];
 
-      // Check if position is valid (simple check: inside model bounds)
-      const isValid = this.isPreviewPositionValid(intersectPoint.x, intersectPoint.y);
-      // Rose where the rod would go; grey where it would miss the model
-      const material = this.previewRodMesh.material as THREE.MeshLambertMaterial;
-      material.color.setHex(isValid ? this.palette.rose : this.palette.off);
 
       // Update symmetry preview
       if (this.symmetryPreviewMesh && this.symmetryEnabled && this.symmetryCenter) {
@@ -1380,23 +1444,27 @@ export class Viewer3D {
         );
         this.symmetryPreviewMesh.visible = true;
 
-        // Check if symmetry position is valid
-        const isSymmetryValid = this.isPreviewPositionValid(mx, my);
-        const symmetryMaterial = this.symmetryPreviewMesh.material as THREE.MeshLambertMaterial;
-        symmetryMaterial.color.setHex(isSymmetryValid ? this.palette.rose : this.palette.off);
-
         probes.push({ x: mx, y: my });
       } else if (this.symmetryPreviewMesh) {
         this.symmetryPreviewMesh.visible = false;
+        if (this.verdictLabels[1]) this.verdictLabels[1].visible = false;
       }
 
-      this.showPlacementIntersection(probes);
+      // The verdict for each rod about to be placed: does it run inside the
+      // model over its whole length?
+      const verdicts = this.showPlacementIntersection(probes);
+      const meshes = [this.previewRodMesh, this.symmetryPreviewMesh];
+      probes.forEach((probe, i) => {
+        const mesh = meshes[i];
+        if (mesh) this.showVerdict(i, mesh, probe.x, probe.y, verdicts[i]);
+      });
       this.events.onPlacementPreviewMoved?.(probes);
     } else {
       this.previewRodMesh.visible = false;
       if (this.symmetryPreviewMesh) {
         this.symmetryPreviewMesh.visible = false;
       }
+      this.hideVerdicts();
       this.hidePlacementIntersection();
       this.events.onPlacementPreviewMoved?.([]);
     }
@@ -2053,9 +2121,9 @@ export class Viewer3D {
 
     const geometry = new THREE.ShapeGeometry(shapes);
     const material = new THREE.MeshBasicMaterial({
-      color: this.palette.violet,
+      color: this.palette.warn,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.5,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -2069,7 +2137,7 @@ export class Viewer3D {
       const contour = slice.contours[contourIndex];
       if (contour.points.length >= 3) Viewer3D.loopSegments(contour.points, slice.zHeight + 0.12, outline);
     }
-    this.floatingOutline = this.makeSegments(outline, this.makeLineMaterial(this.palette.violet, 3, { depthTest: false }));
+    this.floatingOutline = this.makeSegments(outline, this.makeLineMaterial(this.palette.warn, 3, { depthTest: false }));
     this.floatingOutline.renderOrder = 121;
     this.scene.add(this.floatingOutline);
   }
@@ -2111,7 +2179,7 @@ export class Viewer3D {
 
       const isSelected = rod.id === this.selectedRodId;
       const material = new THREE.MeshLambertMaterial({
-        color: isSelected ? this.palette.rose : this.palette.cobalt,
+        color: this.palette.cobalt,
         transparent: true,
         opacity: 0.9,
       });
@@ -2136,6 +2204,7 @@ export class Viewer3D {
       // Create CSS2D label for rod number
       const labelDiv = document.createElement('div');
       labelDiv.className = 'rod-label' + (isSelected ? ' selected' : '');
+      labelDiv.dataset.index = String(index + 1);
       labelDiv.textContent = String(index + 1);
       const label = new CSS2DObject(labelDiv);
       label.position.set(rod.position.x, rod.position.y, rodTopZ + 2);
@@ -2146,6 +2215,9 @@ export class Viewer3D {
       this.scene.add(label);
       this.rodLabels.set(rod.id, label);
     });
+
+    // Cobalt, or red with a cross where a rod misses the model
+    this.recolourRods();
 
     // Update purple rings (respects hidden state and slice plane)
     this.updateRodIntersections();
@@ -2336,11 +2408,12 @@ export class Viewer3D {
 
     const baseColor = this.arrowBaseColors.get(axisName) ?? this.palette.ink;
 
-    // Handles are ink; the one under the cursor is about to change: rose
+    // Handles keep their axis colour; the one under the cursor turns to the
+    // text colour (the old white highlight, which would vanish on a white sheet)
     arrowGroup.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         const material = child.material as THREE.MeshBasicMaterial;
-        material.color.setHex(highlighted ? this.palette.rose : baseColor);
+        material.color.setHex(highlighted ? this.palette.text : baseColor);
       }
     });
   }
@@ -2367,7 +2440,7 @@ export class Viewer3D {
     this.arrowBaseColors.clear();
 
     // X arrow (red) - tip touches rod surface, arrow extends in +X
-    const xColor = this.palette.ink;
+    const xColor = this.palette.axisX;
     const xArrow = this.createArrowGroup(xColor, arrowLength, 'x', false);
     // Arrow points +X, tip is at the +X end. Position so base is at rod surface.
     xArrow.position.set(rod.position.x + rodRadius, rod.position.y, rodCenterZ);
@@ -2377,7 +2450,7 @@ export class Viewer3D {
     this.arrowBaseColors.set('x', xColor);
 
     // Y arrow (green) - tip touches rod surface, arrow extends in +Y
-    const yColor = this.palette.ink;
+    const yColor = this.palette.axisY;
     const yArrow = this.createArrowGroup(yColor, arrowLength, 'y', false);
     yArrow.position.set(rod.position.x, rod.position.y + rodRadius, rodCenterZ);
     yArrow.userData.arrowType = 'y';
@@ -2387,7 +2460,7 @@ export class Viewer3D {
 
     // Top arrow (blue) - points DOWN toward rod top, tip touches rod top face
     // Arrow pointing -Z (down), tip at -Z end relative to group
-    const topColor = this.palette.ink;
+    const topColor = this.palette.axisZ;
     const topArrowLength = arrowLength * 0.8;
     const topArrow = this.createArrowGroup(topColor, topArrowLength, 'z', true); // pointNegative=true for -Z
     // With pointNegative=true and axis='z', rotation.x = PI/2, so arrow points -Z
@@ -2401,7 +2474,7 @@ export class Viewer3D {
     this.arrowBaseColors.set('top', topColor);
 
     // Bottom arrow (orange) - points UP toward rod bottom, tip touches rod bottom face
-    const bottomColor = this.palette.ink;
+    const bottomColor = this.palette.axisZ2;
     const bottomArrowLength = arrowLength * 0.8;
     const bottomArrow = this.createArrowGroup(bottomColor, bottomArrowLength, 'z', false); // points +Z (up)
     // Arrow points +Z, tip at +Z end relative to group
@@ -2499,8 +2572,9 @@ export class Viewer3D {
     pool: IntersectionGeometryPool,
     group: THREE.Group,
     useReducedDetail: boolean
-  ): void {
-    if (!this.boundingBox || !this.modelMesh) return;
+  ): { inside: number; partial: number } {
+    const tally = { inside: 0, partial: 0 };
+    if (!this.boundingBox || !this.modelMesh) return tally;
 
     const modelHeight = this.boundingBox.max.z - this.boundingBox.min.z;
     const rodBottomZ = this.boundingBox.min.z + probe.bottomZ * modelHeight;
@@ -2511,7 +2585,7 @@ export class Viewer3D {
     if (this.viewMode === 'slices' && this.currentSlicePlaneZ !== null) {
       if (rodBottomZ > this.currentSlicePlaneZ) {
         // Entire rod is above the plane - no visualization needed
-        return;
+        return tally;
       }
       rodTopZ = Math.min(rodTopZ, this.currentSlicePlaneZ);
     }
@@ -2589,11 +2663,14 @@ export class Viewer3D {
 
       if (insideCount === numSamples && centerInside) {
         // Entirely inside - draw full green ring using pool
-        const ring = pool.getFullRing(rodRadius * 0.95, rodRadius * 1.15);
+        tally.inside++;
+        const ring = pool.getFullRing(rodRadius * 0.95, rodRadius * 1.7);
         ring.position.set(probe.x, probe.y, z);
         group.add(ring);
       } else {
         // Partially inside - draw arcs for inside portions (green) and outside portions (red)
+        tally.inside++;
+        tally.partial++;
         this.drawPartialRingPooled(
           probe.x, probe.y, z,
           rodRadius, insideFlags, numSamples,
@@ -2623,6 +2700,7 @@ export class Viewer3D {
         }
       }
     }
+    return tally;
   }
 
   /**
@@ -2648,7 +2726,7 @@ export class Viewer3D {
     pool: IntersectionGeometryPool, group: THREE.Group
   ): void {
     const innerRadius = radius * 0.95;
-    const outerRadius = radius * 1.15;
+    const outerRadius = radius * 1.7;
 
     // Find contiguous segments of inside/outside
     let i = 0;
@@ -2665,13 +2743,23 @@ export class Viewer3D {
       const endAngle = (j / numSamples) * Math.PI * 2;
       const arcAngle = endAngle - startAngle;
 
-      if (arcAngle > 0.01) {
+      if (arcAngle > 0.01 && startInside) {
         // Get arc from pool
         const arc = pool.getArc(
           innerRadius, outerRadius, startAngle, arcAngle, startInside
         );
         arc.position.set(cx, cy, z);
         group.add(arc);
+      } else if (arcAngle > 0.01) {
+        // Breaking out: red and dashed, a second cue besides colour
+        const dash = Math.PI / 10;
+        for (let a = startAngle; a < endAngle - 0.01; a += dash * 2) {
+          const arc = pool.getArc(
+            innerRadius, outerRadius * 1.08, a, Math.min(dash, endAngle - a), false
+          );
+          arc.position.set(cx, cy, z);
+          group.add(arc);
+        }
       }
 
       i = j;
@@ -2712,33 +2800,40 @@ export class Viewer3D {
    * inside/outside readout the selected rod gets, so a spot can be judged
    * while the cursor is still moving rather than after the fact.
    */
-  private showPlacementIntersection(probes: Array<{ x: number; y: number }>): void {
+  private showPlacementIntersection(probes: Array<{ x: number; y: number }>): RodVerdict[] {
     if (this.placementIntersectionGroup) {
       this.scene.remove(this.placementIntersectionGroup);
     }
 
+    // Without live rings the verdict is the simple one: does it hit the model?
+    const simple = probes.map((p): RodVerdict => (this.isPreviewPositionValid(p.x, p.y) ? 'fits' : 'misses'));
+
     if (!this.liveIntersections || !this.boundingBox || !this.modelMesh || probes.length === 0) {
       this.hidePlacementIntersection();
-      return;
+      return simple;
     }
+
+    const verdicts: RodVerdict[] = [];
 
     this.placementIntersectionGroup = new THREE.Group();
     this.placementIntersectionPool.reset();
 
-    for (const probe of probes) {
+    probes.forEach((probe, i) => {
       // Reduced detail throughout: this runs on mouse move, and a placement
       // preview only has to answer "does the rod stay inside here?".
-      this.buildRodIntersection(
+      const tally = this.buildRodIntersection(
         { x: probe.x, y: probe.y, diameter: this.previewRodDiameter, bottomZ: 0, topZ: 1 },
         this.placementIntersectionPool,
-        this.placementIntersectionGroup,
+        this.placementIntersectionGroup!,
         true
       );
-    }
+      verdicts.push(simple[i] === 'misses' || tally.inside === 0 ? 'misses' : tally.partial > 0 ? 'breaks-out' : 'fits');
+    });
 
     this.placementIntersectionPool.hideUnused();
     this.scene.add(this.placementIntersectionGroup);
     this.applyModelTransparency();
+    return verdicts;
   }
 
   private hidePlacementIntersection(): void {

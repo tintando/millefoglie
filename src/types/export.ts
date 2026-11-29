@@ -23,6 +23,7 @@ export interface PackingExportConfig {
   rotationSteps: number;     // Number of angles to try (e.g., 12 = every 30°)
   numberHeight: number;      // Height of layer numbers (mm)
   fastMode: boolean;         // Use AABB-only collision (faster but less efficient packing)
+  margin: number;            // Border kept clear on every edge of a packed sheet (mm)
 }
 
 export const DEFAULT_PACKING_EXPORT_CONFIG: PackingExportConfig = {
@@ -30,6 +31,7 @@ export const DEFAULT_PACKING_EXPORT_CONFIG: PackingExportConfig = {
   rotationSteps: 12,         // Every 30 degrees
   numberHeight: 5,           // 5mm tall numbers
   fastMode: false,           // Use precise polygon collision by default
+  margin: 10,                // Same as the export margin, so default output is unchanged
 };
 
 export const DEFAULT_EXPORT_CONFIG: ExportConfig = {

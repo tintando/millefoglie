@@ -101,8 +101,10 @@
           <span class="legend-item"><i class="sw sw-model"></i>model</span>
           <span class="legend-item"><i class="sw sw-paper"></i>paper layers</span>
           <span class="legend-item"><i class="sw sw-rod"></i>rods</span>
-          <span class="legend-item"><i class="sw sw-floating"></i>floating</span>
+          <span class="legend-item"><i class="sw sw-floating"></i>floating: needs support</span>
           <span class="legend-item"><i class="sw sw-cut"></i>current layer</span>
+          <span class="legend-item"><i class="sw sw-ok"></i>rod fits</span>
+          <span class="legend-item"><i class="sw sw-bad"></i>rod breaks out</span>
         </div>
       </section>
 
@@ -137,9 +139,9 @@
           <div class="legend" aria-label="Legend">
             <span class="legend-item"><i class="sw sw-paper"></i>paper</span>
             <span class="legend-item"><i class="sw sw-hole"></i>rod hole</span>
-            <span class="legend-item"><i class="sw sw-floating"></i>floating</span>
+            <span class="legend-item"><i class="sw sw-floating"></i>floating: needs support</span>
             <span class="legend-item"><i class="sw sw-label"></i>layer number</span>
-            <span class="legend-item"><i class="sw sw-staged"></i>rod being placed</span>
+            <span class="legend-item"><i class="sw sw-staged"></i>hole of the rod being placed, fits</span>
           </div>
         </div>
 
@@ -221,7 +223,7 @@
             </div>
             <p class="note note-inline" id="rod-diameter-note">applies to new rods</p>
 
-            <label class="check" title="Live feedback while placing and adjusting rods: rings in the 3D view where the rod stays inside the model and rose arcs where it breaks out, and the holes it would cut in the layer preview. Fades the model while you aim.">
+            <label class="check" title="Live feedback while placing and adjusting rods: green rings in the 3D view where the rod stays inside the model and red arcs where it breaks out, and the holes it would cut in the layer preview. Fades the model while you aim.">
               <input type="checkbox" id="live-intersections" checked><span>Live rod preview</span>
             </label>
 
@@ -242,23 +244,21 @@
               <span class="field"><input type="number" id="number-height" value="5" min="2" max="15" step="0.5" data-default="5"
                      title="Height of the layer number engraved on each piece"><span class="u">mm</span></span>
             </div>
+            <div class="ruler">
+              <div class="ruler-head">
+                <label for="sheet-margin">Sheet margin</label>
+                <button type="button" class="ruler-value" id="sheet-margin-value"><span class="v">10</span><span class="u">mm</span></button>
+              </div>
+              <input type="range" id="sheet-margin" min="0" max="30" step="1" value="10"
+                     title="Border kept clear on every edge of a sheet, for the cutter's grip and alignment. Drawn dashed on the sheets">
+            </div>
             <label class="check" title="Packs far quicker but leaves more waste, so it is good for a preview run">
               <input type="checkbox" id="fast-packing"><span>Fast packing</span><span class="note">less efficient</span>
             </label>
-          </div>
 
-          <div class="group">
-            <h2 class="group-heading">Export</h2>
-            <p class="meta">SVG for the cutter · zipped</p>
-
-            <label class="check" title="Cuts the layer number into each piece so you can order the stack">
-              <input type="checkbox" id="show-label-cut" checked><span>Cut layer numbers</span><i class="sw sw-label"></i>
-            </label>
             <div class="export-buttons">
               <button id="export-packed" class="btn btn-primary" type="button" disabled
-                      title="Nests every piece onto as few sheets as possible, zipped">↓ Packed sheets (ZIP)</button>
-              <button id="export-zip" class="btn" type="button" disabled
-                      title="One SVG per layer, each on its own sheet, zipped">↓ One sheet per layer (ZIP)</button>
+                      title="Nests every piece onto as few sheets as possible and draws them in the Sheets frame, where you download them">Pack sheets →</button>
             </div>
 
             <div class="packing-progress" id="packing-progress">
@@ -272,6 +272,19 @@
               <button id="packing-cancel-btn" class="btn btn-small btn-destructive" type="button" title="Cancel packing">Cancel packing</button>
             </div>
           </div>
+
+          <div class="group">
+            <h2 class="group-heading">Export</h2>
+            <p class="meta">SVG for the cutter · packed sheets download from the Sheets frame</p>
+
+            <label class="check" title="Cuts the layer number into each piece so you can order the stack">
+              <input type="checkbox" id="show-label-cut" checked><span>Cut layer numbers</span><i class="sw sw-label"></i>
+            </label>
+            <div class="export-buttons">
+              <button id="export-zip" class="btn" type="button" disabled
+                      title="One SVG per layer, each on its own sheet, zipped">↓ One sheet per layer (ZIP)</button>
+            </div>
+          </div>
         </div>
       </aside>
 
@@ -280,6 +293,15 @@
         <span class="frame-label" id="sheets-label">Sheets</span>
         <div class="sheets-head">
           <p class="meta" id="sheets-meta">not packed yet</p>
+          <div class="sheets-actions">
+            <button id="sheets-pack-btn" class="btn" type="button" disabled
+                    title="Pack the pieces again with the current settings">Pack sheets</button>
+            <button id="sheets-download-btn" class="btn btn-primary" type="button" disabled
+                    title="Download the sheets shown here, one SVG each, zipped">↓ Download sheets (ZIP)</button>
+          </div>
+        </div>
+        <p class="note pending sheets-stale" id="sheets-stale" hidden>settings changed since these were packed · re-pack to see and download the sheets they give</p>
+        <div class="sheets-head">
           <div class="legend" aria-label="Legend">
             <span class="legend-item"><i class="sw sw-sheet"></i>sheet</span>
             <span class="legend-item"><i class="sw sw-margin"></i>margin</span>
@@ -291,7 +313,7 @@
         <div id="sheets-container" class="sheets-container">
           <div class="placeholder placeholder-static">
             <span class="placeholder-title">No sheets yet</span>
-            <span class="note">↓ Packed sheets draws them here as it downloads them</span>
+            <span class="note">Pack sheets lays every piece out here first · download them once they look right</span>
           </div>
         </div>
       </section>
@@ -325,8 +347,10 @@
             <span class="legend-item"><i class="sw sw-model"></i>the model</span>
             <span class="legend-item"><i class="sw sw-paper"></i>paper: layers and pieces</span>
             <span class="legend-item"><i class="sw sw-rod"></i>rods and rod holes</span>
-            <span class="legend-item"><i class="sw sw-floating"></i>floating sections</span>
+            <span class="legend-item"><i class="sw sw-floating"></i>amber, dashed: a floating section that needs support</span>
             <span class="legend-item"><i class="sw sw-label"></i>layer numbers</span>
+            <span class="legend-item"><i class="sw sw-ok"></i>green, ✓: a rod position that fits</span>
+            <span class="legend-item"><i class="sw sw-bad"></i>red, dashed, ✗: a rod that breaks out or misses</span>
             <span class="legend-item"><i class="sw sw-cut"></i>rose: the current layer, and anything you are changing</span>
           </div>
         </section>
@@ -373,9 +397,9 @@
           <h3 class="group-heading">Alignment rods</h3>
           <ul>
             <li>Press <i>+ Rod</i> above the model, then click on the model to place a rod. The camera keeps its usual buttons while placing, since orbiting is right-drag either way and the left button only ever selects or places.</li>
-            <li>Select a rod to get its handles: drag the side arrows to move it in X and Y, and the end arrows to trim its top and bottom. A handle turns rose under the cursor. <kbd>I</kbd>, <kbd>J</kbd> and <kbd>K</kbd> nudge the same axes (hold <kbd>Shift</kbd> to reverse).</li>
-            <li>Cobalt rings show where the rod runs inside the model; rose arcs show where it breaks out, and a rod should stay cobalt over its whole length.</li>
-            <li>With <i>Live rod preview</i> on, those rings follow the cursor while you place a rod, and the layer drawing shows in rose the hole it would cut, so you can judge a position before committing. Turn it off if you would rather keep the model solid while aiming.</li>
+            <li>Select a rod to get its handles: drag the <i>red</i> and <i>green</i> arrows to move it in X and Y, and the <i>blue</i> and <i>orange</i> arrows to trim its top and bottom. <kbd>I</kbd>, <kbd>J</kbd> and <kbd>K</kbd> nudge the same axes (hold <kbd>Shift</kbd> to reverse).</li>
+            <li>Green rings show where the rod runs inside the model; red dashed arcs show where it breaks out, and a rod should stay green over its whole length. While placing, a label beside the rod says <i>✓ fits</i>, <i>✗ breaks out</i> or <i>✗ misses the model</i>.</li>
+            <li>With <i>Live rod preview</i> on, those rings follow the cursor while you place a rod, and the layer drawing shows, dashed in green, the hole it would cut, so you can judge a position before committing. Turn it off if you would rather keep the model solid while aiming.</li>
             <li><i>Mirror</i> places new rods in pairs across the model centre on the chosen axis, and the pair stays mirrored afterwards: moving or trimming either rod moves the other to match.</li>
             <li>Rod edits are staged. Press <i>Apply rod changes</i> to re-slice and punch the holes.</li>
           </ul>
@@ -384,7 +408,8 @@
         <section class="help-section">
           <h3 class="group-heading">Export</h3>
           <ul>
-            <li><i>↓ Packed sheets</i>: nests every piece from every layer onto as few sheets as possible, one SVG per sheet, and draws the sheets under <i>Sheets</i>. Each piece is engraved with its layer number.</li>
+            <li><i>Pack sheets</i>: nests every piece from every layer onto as few sheets as possible, inside the sheet margin, and draws the result under <i>Sheets</i>: how many sheets, how much of each is used, and which layers each one carries. Each piece is engraved with its layer number.</li>
+            <li><i>↓ Download sheets</i> in the Sheets frame saves exactly what is drawn there, one SVG per sheet, zipped. Changing a packing, paper or slicing setting marks the drawing out of date until you re-pack.</li>
             <li><i>↓ One sheet per layer</i>: one SVG per layer, each on its own sheet. Simple to check, but wasteful of paper.</li>
             <li><i>↓ Layer SVG</i> on the layer drawing exports just the layer you are looking at.</li>
             <li>The SVG files themselves keep the cutter's colours: cut lines black, rod holes blue, and floating sections orange so you can spot them before cutting.</li>

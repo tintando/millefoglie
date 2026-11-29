@@ -13,6 +13,19 @@ function isRodHole(points: Array<{ x: number; y: number }>): boolean {
   return r > 0 && radii.every((v) => Math.abs(v - r) / r < 0.01);
 }
 
+/** "1–4, 7, 9–10": layer numbers as short runs. */
+function layerRuns(numbers: number[]): string {
+  const sorted = Array.from(new Set(numbers)).sort((a, b) => a - b);
+  const runs: string[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
+    runs.push(j > i ? `${sorted[i]}\u2013${sorted[j]}` : String(sorted[i]));
+    i = j;
+  }
+  return runs.join(', ');
+}
+
 /**
  * Draws the packed sheets on screen as cutting drawings: the sheet in ochre
  * (paper) with its margin dashed, cut lines in ink over the paper they free,
@@ -38,6 +51,12 @@ export class SheetPreview {
   clear(): void {
     this.container.innerHTML = this.placeholder;
     this.meta.textContent = 'not packed yet';
+    this.setStale(false);
+  }
+
+  /** The drawing stays, faded and hatched, until the user re-packs. */
+  setStale(stale: boolean): void {
+    this.container.classList.toggle('stale', stale);
   }
 
   show(sheets: PackedSheet[], config: PackingConfig, paperName: string, unplaced: number): void {
@@ -55,6 +74,7 @@ export class SheetPreview {
       parts.push(`<span class="unplaced"><span class="mono">${unplaced}</span> too large to place</span>`);
     }
     this.meta.innerHTML = parts.join(' · ');
+    this.setStale(false);
 
     const parser = new DOMParser();
     for (const sheet of sheets) {
@@ -107,9 +127,12 @@ export class SheetPreview {
     figure.className = 'sheet-thumb';
     figure.appendChild(svg);
     const caption = document.createElement('figcaption');
+    const layers = sheet.pieces.map((p) => p.piece.layerIndex + 1);
+    const distinct = new Set(layers).size;
     caption.innerHTML =
       `<span class="sheet-no">Sheet <span class="mono">${sheet.index + 1}</span></span>` +
-      `<span class="meta">${sheet.pieces.length} pieces · ${(sheet.utilization * 100).toFixed(0)} %</span>`;
+      `<span class="meta">${sheet.pieces.length} pieces · ${(sheet.utilization * 100).toFixed(0)} % used</span>` +
+      `<span class="sheet-layers">layer${distinct === 1 ? '' : 's'} <span class="mono">${layerRuns(layers)}</span></span>`;
     figure.appendChild(caption);
     return figure;
   }

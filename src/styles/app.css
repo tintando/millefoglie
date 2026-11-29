@@ -1,8 +1,11 @@
 /* ==========================================================================
    Millefoglie: an interface drawn as a technical drawing.
    Navy is structure, rose is change, and the identity colours name things:
-   ochre = paper, teal = layer numbers, violet = floating sections,
-   cobalt = rods. The three.js scene and the SVG previews read these same
+   ochre = paper, teal = layer numbers, cobalt = rods. Where the subject
+   already has a convention it is kept (design language principle 8):
+   a rod placement is a verdict (green fits, red does not, each with a word
+   and a solid or dashed edge), floating sections are an amber warning, and
+   the rod handles use the 3D axis colours. The three.js scene and the SVG previews read these same
    tokens (src/ui/tokens.ts) and redraw when the theme changes.
    ========================================================================== */
 
@@ -45,6 +48,23 @@
   --cobalt: oklch(52% 0.17 262);
   --cobalt-tint: oklch(93% 0.04 262);
 
+  /* Verdicts: a yes/no judgement the user acts on (fits / does not fit).
+     Always paired with a second cue: a word, a tick or cross, a dashed edge. */
+  --ok: oklch(58% 0.15 150);
+  --ok-tint: oklch(92% 0.07 150);
+  --warn: oklch(70% 0.15 75);
+  --warn-text: oklch(52% 0.13 70);
+  --warn-tint: oklch(93% 0.07 85);
+  --bad: oklch(55% 0.21 28);
+  --bad-tint: oklch(93% 0.05 28);
+
+  /* The 3D axis convention for the rod handles: X red, Y green, Z blue,
+     and the bottom trim handle orange as before. */
+  --axis-x: oklch(58% 0.2 28);
+  --axis-y: oklch(60% 0.17 145);
+  --axis-z: oklch(55% 0.17 255);
+  --axis-z2: oklch(68% 0.16 55);
+
   --sans: 'IBM Plex Sans', system-ui, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
 
@@ -82,6 +102,18 @@
     --violet-tint: oklch(31% 0.065 305);
     --cobalt: oklch(74% 0.13 262);
     --cobalt-tint: oklch(31% 0.07 262);
+
+    --ok: oklch(76% 0.15 150);
+    --ok-tint: oklch(32% 0.07 150);
+    --warn: oklch(82% 0.14 80);
+    --warn-text: oklch(82% 0.14 80);
+    --warn-tint: oklch(34% 0.07 75);
+    --bad: oklch(70% 0.18 28);
+    --bad-tint: oklch(32% 0.08 28);
+    --axis-x: oklch(70% 0.18 28);
+    --axis-y: oklch(76% 0.16 145);
+    --axis-z: oklch(72% 0.14 255);
+    --axis-z2: oklch(78% 0.14 60);
   }
 }
 :root[data-theme="dark"] {
@@ -112,6 +144,18 @@
   --violet-tint: oklch(31% 0.065 305);
   --cobalt: oklch(74% 0.13 262);
   --cobalt-tint: oklch(31% 0.07 262);
+
+  --ok: oklch(76% 0.15 150);
+  --ok-tint: oklch(32% 0.07 150);
+  --warn: oklch(82% 0.14 80);
+  --warn-text: oklch(82% 0.14 80);
+  --warn-tint: oklch(34% 0.07 75);
+  --bad: oklch(70% 0.18 28);
+  --bad-tint: oklch(32% 0.08 28);
+  --axis-x: oklch(70% 0.18 28);
+  --axis-y: oklch(76% 0.16 145);
+  --axis-z: oklch(72% 0.14 255);
+  --axis-z2: oklch(78% 0.14 60);
 }
 
 /* ---------- Base ---------- */
@@ -196,13 +240,16 @@ kbd {
 }
 #status-message { color: var(--text); }
 .status.attn #status-message { color: var(--rose-text); }
+.status.bad #status-message { color: var(--bad); }
+.dot-bad { background: var(--bad); }
 .status-stats { font-family: var(--mono); font-size: 15px; }
 .status-stats:not(:empty)::before { content: '·'; font-family: var(--sans); margin-right: 8px; }
 
 .sheet-grid {
   display: grid;
   gap: 24px;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(400px, 440px);
+  position: relative;
+  grid-template-columns: minmax(0, var(--model-col, 1.3fr)) minmax(0, var(--layer-col, 1fr)) minmax(400px, 440px);
   grid-template-areas:
     "model  layer  controls"
     "sheets sheets controls";
@@ -529,10 +576,12 @@ input::placeholder { font-style: italic; color: var(--text-muted); }
 .sw-model { background: var(--navy-tint); border: 2px solid var(--ink); }
 .sw-paper { background: var(--ochre-tint); border: 2px solid var(--ochre); }
 .sw-rod { background: var(--cobalt); border: 2px solid var(--cobalt); width: 10px; height: 18px; }
-.sw-floating { background: var(--violet-tint); border: 2px solid var(--violet); }
+.sw-floating { background: var(--warn-tint); border: 2px dashed var(--warn); }
 .sw-sheet { background: var(--sheet); border: 2px solid var(--ochre); }
 .sw-hole { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--cobalt); background: var(--sheet); }
-.sw-staged { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--rose); background: var(--rose-tint); }
+.sw-staged { width: 14px; height: 14px; border-radius: 50%; border: 2px dashed var(--ok); background: var(--ok-tint); }
+.sw-ok { height: 0; border-radius: 0; border-top: 3px solid var(--ok); }
+.sw-bad { height: 0; border-radius: 0; border-top: 3px dashed var(--bad); }
 .sw-label { height: 0; border-radius: 0; border-top: 2px solid var(--teal); }
 .sw-cut { height: 0; border-radius: 0; border-top: 3px solid var(--rose); }
 .sw-margin { height: 0; border-radius: 0; border-top: 1.5px dashed var(--ochre); }
@@ -658,11 +707,11 @@ button.placeholder:hover .placeholder-title { text-decoration: underline 1px; te
 .layer-drawing path, .layer-drawing circle, .layer-drawing line { vector-effect: non-scaling-stroke; }
 .ld-piece { fill: var(--ochre-tint); stroke: var(--ink); stroke-width: 3px; stroke-linejoin: round; }
 .ld-hole { fill: var(--sheet); stroke: var(--ink); stroke-width: 2px; stroke-linejoin: round; }
-.ld-floating { fill: var(--violet-tint); stroke: var(--violet); stroke-width: 3px; stroke-linejoin: round; }
+.ld-floating { fill: var(--warn-tint); stroke: var(--warn); stroke-width: 3px; stroke-linejoin: round; stroke-dasharray: 8 4; }
 .ld-rod { fill: var(--sheet); stroke: var(--cobalt); stroke-width: 2px; }
 .ld-rod-cross { stroke: var(--cobalt); stroke-width: 1.5px; }
-.ld-staged { fill: var(--rose-tint); stroke: var(--rose); stroke-width: 2px; }
-.ld-staged-cross { stroke: var(--rose); stroke-width: 1.5px; }
+.ld-staged { fill: var(--ok-tint); stroke: var(--ok); stroke-width: 2px; stroke-dasharray: 4 3; }
+.ld-staged-cross { stroke: var(--ok); stroke-width: 1.5px; }
 .ld-label { fill: none; stroke: var(--teal); stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; }
 
 .layer-placeholder { flex: 1; }
@@ -710,7 +759,7 @@ button.placeholder:hover .placeholder-title { text-decoration: underline 1px; te
 .rod-item.is-hidden .rod-name { color: var(--text-muted); text-decoration: line-through 1px; }
 .rod-coords { display: flex; flex-direction: column; font: 400 15px/21px var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
 .rod-coords > span { white-space: nowrap; }
-.unplaced { color: var(--rose-text); }
+.unplaced { color: var(--bad); text-decoration: underline 2px var(--bad); text-underline-offset: 4px; }
 .rod-coords .u { font-size: 14px; margin-left: 0.2em; }
 .rod-actions { display: flex; gap: 4px; }
 .rod-apply { display: grid; gap: 6px; margin-top: 12px; }
@@ -811,8 +860,8 @@ button.placeholder:hover .placeholder-title { text-decoration: underline 1px; te
       "sheets controls";
     grid-template-rows: auto auto 1fr;
   }
-  .frame-model { height: clamp(480px, 72vh, 900px); }
-  .frame-layer { height: clamp(560px, 80vh, 960px); }
+  .frame-model { height: var(--model-h, clamp(480px, 72vh, 900px)); }
+  .frame-layer { height: var(--layer-h, clamp(560px, 80vh, 960px)); }
 }
 
 /* ---------- Phones and narrow windows: one column ---------- */
@@ -826,8 +875,8 @@ button.placeholder:hover .placeholder-title { text-decoration: underline 1px; te
     grid-template-rows: none;
     gap: 40px;
   }
-  .frame-model { height: clamp(460px, 78vh, 760px); }
-  .frame-layer { height: clamp(600px, 92vh, 900px); }
+  .frame-model { height: var(--model-h, clamp(460px, 78vh, 760px)); }
+  .frame-layer { height: var(--layer-h, clamp(600px, 92vh, 900px)); }
   .frame { padding: 24px 12px 12px; }
   .folder-tab { max-width: calc(100% - 110px); }
   .readout-table td:first-child { white-space: normal; width: 45%; }
@@ -836,3 +885,78 @@ button.placeholder:hover .placeholder-title { text-decoration: underline 1px; te
 }
 
 .rod-label.selected { color: var(--rose-text); border-color: var(--rose); background: var(--rose-tint); }
+
+/* Verdicts: green fits, red does not, each with a word and a tick or cross */
+.verdict-label {
+  font: 500 15px/20px var(--sans);
+  background: var(--sheet);
+  border-radius: 3px;
+  padding: 1px 8px;
+  white-space: nowrap;
+  pointer-events: none;
+  /* Above the rod's own number label, which sits at the same height */
+  margin-top: -64px;
+}
+.verdict-label.ok { color: var(--ok); border: 1.5px solid var(--ok); }
+.verdict-label.bad { color: var(--bad); border: 1.5px dashed var(--bad); }
+.rod-label.bad { color: var(--bad); border: 1.5px dashed var(--bad); background: var(--bad-tint); }
+.rod-verdict { grid-column: 2 / -1; font: italic 400 15px/21px var(--sans); color: var(--bad); }
+.rod-item.bad .rod-name { color: var(--bad); }
+
+/* ---------- Stage handles: share and size the model and layer frames ---------- */
+.stage-handle {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  outline: none;
+}
+.stage-handle.vertical, .stage-side .stage-divider { cursor: col-resize; }
+.stage-handle.horizontal, .stage-bottom { cursor: row-resize; }
+.stage-rule { position: absolute; background: var(--line); }
+.stage-handle.vertical .stage-rule { top: 0; bottom: 0; left: 50%; width: 1px; }
+.stage-handle.horizontal .stage-rule, .stage-bottom .stage-rule { left: 0; right: 0; top: 50%; height: 1px; }
+.stage-bottom .stage-rule { top: 8px; }
+/* Grip: three short ink strokes across the direction of travel */
+.stage-grip {
+  position: relative;
+  background: var(--paper);
+  padding: 4px;
+  --grip: var(--ink);
+}
+.stage-grip::before {
+  content: '';
+  display: block;
+  width: 14px;
+  height: 7px;
+  background: repeating-linear-gradient(to bottom, var(--grip) 0 1.5px, transparent 1.5px 3px);
+}
+.stage-handle.vertical .stage-grip::before { width: 7px; height: 14px; background: repeating-linear-gradient(to right, var(--grip) 0 1.5px, transparent 1.5px 3px); }
+.stage-bottom { place-items: start center; }
+.stage-bottom .stage-grip { margin-top: 1px; }
+.stage-handle:hover .stage-rule { background: var(--ink); }
+.stage-handle.dragging .stage-rule, .stage-handle:focus-visible .stage-rule { background: var(--rose); height: auto; }
+.stage-handle.vertical.dragging .stage-rule, .stage-handle.vertical:focus-visible .stage-rule { width: 2px; }
+.stage-handle.horizontal.dragging .stage-rule, .stage-handle.horizontal:focus-visible .stage-rule,
+.stage-bottom.dragging .stage-rule, .stage-bottom:focus-visible .stage-rule { height: 2px; }
+.stage-handle.dragging .stage-grip, .stage-handle:focus-visible .stage-grip { --grip: var(--rose); }
+body.stage-resizing { user-select: none; }
+body.stage-resizing canvas { pointer-events: none; }
+
+/* ---------- Sheets: pack on screen, then download ---------- */
+.sheets-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sheets-stale { margin: 0; }
+.sheets-stale[hidden] { display: none; }
+.sheet-thumb figcaption { flex-wrap: wrap; }
+.sheet-thumb .sheet-layers { flex-basis: 100%; color: var(--text-muted); font-size: 15px; line-height: 21px; }
+.sheet-thumb .sheet-layers .mono { color: var(--text); font-size: 14px; }
+/* Out of date: the old sheets stay readable but plainly not current */
+.sheets-container.stale .sheet-thumb svg {
+  opacity: 0.45;
+  background: repeating-linear-gradient(135deg, transparent 0 7px, var(--line-faint) 7px 8px);
+}
+.sheets-container.stale .sheet-thumb figcaption { opacity: 0.6; }
+.sheets-stale { color: var(--rose-text); font-style: italic; }
+.sheets-actions .btn.pending { border-color: var(--rose); color: var(--rose-text); }
+.rod-item.bad .btn-destructive { color: var(--bad); }

@@ -18,6 +18,8 @@ export interface ControlPanelEvents {
   onApplyRodChanges?: () => void;
   onExportZIP?: () => void;
   onExportPacked?: () => void;
+  /** Any setting that changes what packing would produce */
+  onPackingSettingsChange?: () => void;
 }
 
 export class ControlPanel {
@@ -44,6 +46,7 @@ export class ControlPanel {
   private applyRodNote: HTMLElement | null = null;
   private rodDiameterNote: HTMLElement | null;
   private updatePaperNote: () => void = () => {};
+  private rodFits: (rod: AlignmentRod) => boolean = () => true;
   private exportZIPBtn: HTMLButtonElement;
   private exportPackedBtn: HTMLButtonElement;
 
@@ -51,6 +54,8 @@ export class ControlPanel {
   private pieceSpacingInput: HTMLInputElement;
   private numberHeightInput: HTMLInputElement;
   private fastPackingCheckbox: HTMLInputElement;
+  private sheetMarginSlider: HTMLInputElement;
+  private sheetMarginValue: HTMLElement;
 
   constructor() {
     // Get DOM elements
@@ -75,12 +80,34 @@ export class ControlPanel {
     this.pieceSpacingInput = document.getElementById('piece-spacing') as HTMLInputElement;
     this.numberHeightInput = document.getElementById('number-height') as HTMLInputElement;
     this.fastPackingCheckbox = document.getElementById('fast-packing') as HTMLInputElement;
+    this.sheetMarginSlider = document.getElementById('sheet-margin') as HTMLInputElement;
+    this.sheetMarginValue = document.getElementById('sheet-margin-value') as HTMLElement;
 
     this.setupEventListeners();
 
     // Drawn controls over the native inputs
     new Ruler(this.thicknessSlider, { defaultValue: 0.5, valueEl: this.thicknessValue, majors: 5 });
     new Ruler(this.rodDiameterSlider, { defaultValue: 1.5, valueEl: this.rodDiameterValue, majors: 5 });
+    new Ruler(this.sheetMarginSlider, {
+      defaultValue: DEFAULT_PACKING_EXPORT_CONFIG.margin,
+      valueEl: this.sheetMarginValue,
+      majors: 6,
+    });
+    const showMargin = () => setReadout(this.sheetMarginValue, this.sheetMarginSlider.value, 'mm');
+    this.sheetMarginSlider.addEventListener('input', showMargin);
+    showMargin();
+
+    // Settings that change what packing gives: the sheets on screen go stale
+    const packingInputs = [
+      'piece-spacing', 'number-height', 'fast-packing', 'sheet-margin', 'paper-size',
+      'custom-paper-width', 'custom-paper-height', 'scale-factor', 'show-label-cut',
+    ];
+    for (const id of packingInputs) {
+      const el = document.getElementById(id);
+      for (const type of ['input', 'change']) {
+        el?.addEventListener(type, () => this.events.onPackingSettingsChange?.());
+      }
+    }
     segmentedSelect(this.paperSizeSelect, document.getElementById('paper-size-seg') as HTMLElement);
     bindNumberDefaults(document.getElementById('controls-container') ?? document);
 
@@ -250,6 +277,7 @@ export class ControlPanel {
       rotationSteps: DEFAULT_PACKING_EXPORT_CONFIG.rotationSteps,
       numberHeight: parseFloat(this.numberHeightInput.value) || DEFAULT_PACKING_EXPORT_CONFIG.numberHeight,
       fastMode: this.fastPackingCheckbox.checked,
+      margin: parseFloat(this.sheetMarginSlider.value),
     };
   }
 
@@ -329,6 +357,16 @@ export class ControlPanel {
         }
       });
 
+      // A rod that misses the model is a failed verdict, said in words too
+      if (!this.rodFits(rod)) {
+        const verdict = document.createElement('span');
+        verdict.className = 'rod-verdict';
+        verdict.textContent = '\u2717 misses the model: move or delete it';
+        item.appendChild(verdict);
+        item.querySelector('.rod-name')!.textContent = `\u2717 Rod ${index + 1}`;
+        item.classList.add('bad');
+      }
+
       this.rodList.appendChild(item);
     });
 
@@ -364,6 +402,11 @@ export class ControlPanel {
         ? 'edits staged · the layers do not have these holes yet'
         : 'every rod is cut into the layers';
     }
+  }
+
+  /** How the rod list learns whether each rod passes through the model. */
+  setRodVerdict(fits: (rod: AlignmentRod) => boolean): void {
+    this.rodFits = fits;
   }
 
   setSelectedRod(rodId: string | null, diameter?: number, label?: string): void {
@@ -426,10 +469,13 @@ export class ControlPanel {
     pieceSpacing: number;
     numberHeight: number;
     fastMode: boolean;
+    margin?: number;
   }): void {
     this.pieceSpacingInput.value = config.pieceSpacing.toString();
     this.numberHeightInput.value = config.numberHeight.toString();
     this.fastPackingCheckbox.checked = config.fastMode;
+    this.sheetMarginSlider.value = String(config.margin ?? DEFAULT_PACKING_EXPORT_CONFIG.margin);
+    setReadout(this.sheetMarginValue, this.sheetMarginSlider.value, 'mm');
     syncControls();
   }
 
