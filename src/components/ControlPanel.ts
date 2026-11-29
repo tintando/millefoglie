@@ -291,6 +291,8 @@ export class ControlPanel {
 
   updateRodList(rods: AlignmentRod[], hasPendingChanges: boolean = false, selectedRodId: string | null = null): void {
     this.rodList.innerHTML = '';
+    const dock = document.getElementById('rod-dock');
+    if (dock) dock.hidden = rods.length === 0;
 
     if (rods.length === 0) {
       this.rodList.innerHTML = '<p class="note">no rods yet · press + Rod above the model, then click on it</p>';
@@ -305,7 +307,7 @@ export class ControlPanel {
     // apply button and the groups below it off the page.
     const count = document.createElement('p');
     count.className = 'meta rod-count';
-    count.textContent = `${rods.length} rod${rods.length === 1 ? '' : 's'}` + (rods.length > 4 ? ' · scroll for more' : '');
+    count.textContent = `${rods.length} rod${rods.length === 1 ? '' : 's'}`;
     this.rodList.appendChild(count);
     const scroll = document.createElement('div');
     scroll.className = 'rod-scroll';

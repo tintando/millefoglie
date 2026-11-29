@@ -88,13 +88,21 @@
           </div>
         </div>
 
-        <div id="viewer-container">
-          <div class="drop-zone"><span class="drop-zone-text">Drop to load</span></div>
+        <div class="model-body">
+          <div id="viewer-container">
+            <div class="drop-zone"><span class="drop-zone-text">Drop to load</span></div>
 
-          <button id="empty-state" class="placeholder" type="button">
-            <span class="placeholder-title">Drop an STL or MFP file here</span>
-            <span class="note">or click to choose one · press ? for help</span>
-          </button>
+            <button id="empty-state" class="placeholder" type="button">
+              <span class="placeholder-title">Drop an STL or MFP file here</span>
+              <span class="note">or click to choose one · press ? for help</span>
+            </button>
+          </div>
+
+          <!-- The rods sit beside the view they are placed in, as tall as it -->
+          <aside class="rod-dock" id="rod-dock" aria-label="Rods" hidden>
+            <h2 class="group-heading">Rods <i class="sw sw-rod"></i></h2>
+            <div class="rod-list" id="rod-list"></div>
+          </aside>
         </div>
 
         <div class="frame-foot legend" aria-label="Legend">
@@ -227,7 +235,7 @@
               <input type="checkbox" id="live-intersections" checked><span>Live rod preview</span>
             </label>
 
-            <div class="rod-list" id="rod-list"></div>
+            <p class="note note-inline">placed rods are listed beside the model</p>
           </div>
 
           <div class="group">

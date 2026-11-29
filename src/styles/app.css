@@ -752,7 +752,27 @@ button.placeholder:hover .placeholder-title { text-decoration: underline 1px; te
   cursor: pointer;
   transition: background-color 120ms ease-out;
 }
-.rod-count { margin: 4px 0 6px; }
+.rod-count { margin: 0 0 6px; }
+
+/* The rod dock: beside the 3D view, as tall as it, so the list is in sight
+   whenever the model is. Rows scroll inside; the apply button stays at its foot. */
+.model-body { flex: 1; min-height: 0; display: flex; gap: 12px; }
+.model-body #viewer-container { min-width: 0; }
+.rod-dock { flex: none; width: 320px; min-height: 0; display: flex; flex-direction: column; }
+.rod-dock[hidden] { display: none; }
+.rod-dock .group-heading { margin: 0 0 2px; }
+.rod-dock .rod-list { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; }
+.rod-dock .rod-scroll { flex: 1; min-height: 0; max-height: none; overflow-x: hidden; }
+/* In the dock a row is two lines: name and actions, then where the rod is */
+.rod-dock .rod-item {
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "name actions" "coords coords" "verdict verdict";
+  gap: 0 8px;
+}
+.rod-dock .rod-name { grid-area: name; }
+.rod-dock .rod-actions { grid-area: actions; }
+.rod-dock .rod-coords { grid-area: coords; flex-direction: row; flex-wrap: wrap; gap: 0 12px; }
+.rod-dock .rod-verdict { grid-area: verdict; }
 .rod-scroll {
   max-height: calc(4.5 * 68px);   /* four and a half rows, so a cut-off row says there are more */
   overflow-y: auto;
@@ -886,6 +906,8 @@ button.placeholder:hover .placeholder-title { text-decoration: underline 1px; te
     gap: 40px;
   }
   .frame-model { height: var(--model-h, clamp(460px, 78vh, 760px)); }
+  .model-body { flex-direction: column; }
+  .rod-dock { width: auto; flex: 0 1 auto; max-height: 45%; }
   .frame-layer { height: var(--layer-h, clamp(600px, 92vh, 900px)); }
   .frame { padding: 24px 12px 12px; }
   .folder-tab { max-width: calc(100% - 110px); }
