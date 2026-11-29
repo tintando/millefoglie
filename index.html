@@ -88,21 +88,13 @@
           </div>
         </div>
 
-        <div class="model-body">
-          <div id="viewer-container">
-            <div class="drop-zone"><span class="drop-zone-text">Drop to load</span></div>
+        <div id="viewer-container">
+          <div class="drop-zone"><span class="drop-zone-text">Drop to load</span></div>
 
-            <button id="empty-state" class="placeholder" type="button">
-              <span class="placeholder-title">Drop an STL or MFP file here</span>
-              <span class="note">or click to choose one · press ? for help</span>
-            </button>
-          </div>
-
-          <!-- The rods sit beside the view they are placed in, as tall as it -->
-          <aside class="rod-dock" id="rod-dock" aria-label="Rods" hidden>
-            <h2 class="group-heading">Rods <i class="sw sw-rod"></i></h2>
-            <div class="rod-list" id="rod-list"></div>
-          </aside>
+          <button id="empty-state" class="placeholder" type="button">
+            <span class="placeholder-title">Drop an STL or MFP file here</span>
+            <span class="note">or click to choose one · press ? for help</span>
+          </button>
         </div>
 
         <div class="frame-foot legend" aria-label="Legend">
@@ -163,6 +155,16 @@
       <aside id="sidebar" class="frame frame-controls" aria-labelledby="controls-label">
         <span class="frame-label" id="controls-label">Controls</span>
         <div id="controls-container">
+          <!-- Placed rods, first in the column so they sit level with the 3D view.
+               Grows with the list up to a limit, then scrolls; the heading folds it. -->
+          <section class="group rod-dock" id="rod-dock" aria-label="Rods" hidden>
+            <button type="button" class="rod-dock-head" id="rod-dock-toggle" aria-expanded="true" aria-controls="rod-list">
+              <span class="group-heading">Rods <i class="sw sw-rod"></i></span>
+              <span class="meta" id="rod-dock-count"></span>
+              <span class="rod-dock-caret" aria-hidden="true">▾</span>
+            </button>
+            <div class="rod-list" id="rod-list"></div>
+          </section>
 
           <div class="group">
             <h2 class="group-heading">Slicing</h2>
@@ -235,7 +237,7 @@
               <input type="checkbox" id="live-intersections" checked><span>Live rod preview</span>
             </label>
 
-            <p class="note note-inline">placed rods are listed beside the model</p>
+            <p class="note note-inline">placed rods are listed at the top of this column</p>
           </div>
 
           <div class="group">

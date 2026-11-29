@@ -72,6 +72,13 @@ export class ControlPanel {
     this.rodDiameterSlider = document.getElementById('rod-diameter') as HTMLInputElement;
     this.rodDiameterValue = document.getElementById('rod-diameter-value') as HTMLElement;
     this.rodList = document.getElementById('rod-list') as HTMLElement;
+    const dockToggle = document.getElementById('rod-dock-toggle');
+    dockToggle?.addEventListener('click', () => {
+      const dock = document.getElementById('rod-dock');
+      const open = dockToggle.getAttribute('aria-expanded') !== 'true';
+      dockToggle.setAttribute('aria-expanded', String(open));
+      dock?.classList.toggle('collapsed', !open);
+    });
     this.rodDiameterNote = document.getElementById('rod-diameter-note');
     this.exportZIPBtn = document.getElementById('export-zip') as HTMLButtonElement;
     this.exportPackedBtn = document.getElementById('export-packed') as HTMLButtonElement;
@@ -293,6 +300,8 @@ export class ControlPanel {
     this.rodList.innerHTML = '';
     const dock = document.getElementById('rod-dock');
     if (dock) dock.hidden = rods.length === 0;
+    const dockCount = document.getElementById('rod-dock-count');
+    if (dockCount) dockCount.textContent = `${rods.length} rod${rods.length === 1 ? '' : 's'}`;
 
     if (rods.length === 0) {
       this.rodList.innerHTML = '<p class="note">no rods yet · press + Rod above the model, then click on it</p>';

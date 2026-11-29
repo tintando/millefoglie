@@ -754,16 +754,23 @@ button.placeholder:hover .placeholder-title { text-decoration: underline 1px; te
 }
 .rod-count { margin: 0 0 6px; }
 
-/* The rod dock: beside the 3D view, as tall as it, so the list is in sight
-   whenever the model is. Rows scroll inside; the apply button stays at its foot. */
-.model-body { flex: 1; min-height: 0; display: flex; gap: 12px; }
-.model-body #viewer-container { min-width: 0; }
-.rod-dock { flex: none; width: 320px; min-height: 0; display: flex; flex-direction: column; }
+/* The rod box: first in the controls column, level with the 3D view. It grows with
+   the list up to about seven rows, then scrolls; the heading folds it away. */
 .rod-dock[hidden] { display: none; }
-.rod-dock .group-heading { margin: 0 0 2px; }
-.rod-dock .rod-list { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; }
-.rod-dock .rod-scroll { flex: 1; min-height: 0; max-height: none; overflow-x: hidden; }
-/* In the dock a row is two lines: name and actions, then where the rod is */
+.rod-dock[hidden] + .group { padding-top: 0; border-top: none; }
+.rod-dock-head {
+  display: flex; align-items: baseline; gap: 10px; width: 100%;
+  padding: 0; margin: 0 0 6px; border: 0; background: none; cursor: pointer; text-align: left;
+}
+.rod-dock-head .group-heading { margin: 0; }
+.rod-dock-caret { margin-left: auto; font: 400 15px var(--mono); color: var(--text-muted); transition: transform 120ms ease-out; }
+.rod-dock-head[aria-expanded="false"] .rod-dock-caret { transform: rotate(-90deg); }
+.rod-dock-head:hover .group-heading { text-decoration: underline 1px; text-underline-offset: 4px; }
+.rod-dock.collapsed .rod-list { display: none; }
+.rod-dock .rod-list { margin: 0; }
+.rod-dock .rod-count { display: none; }
+.rod-dock .rod-scroll { max-height: min(7 * 64px, 50vh); overflow-x: hidden; }
+/* In the box a row is two lines: name and actions, then where the rod is */
 .rod-dock .rod-item {
   grid-template-columns: 1fr auto;
   grid-template-areas: "name actions" "coords coords" "verdict verdict";
@@ -906,8 +913,6 @@ button.placeholder:hover .placeholder-title { text-decoration: underline 1px; te
     gap: 40px;
   }
   .frame-model { height: var(--model-h, clamp(460px, 78vh, 760px)); }
-  .model-body { flex-direction: column; }
-  .rod-dock { width: auto; flex: 0 1 auto; max-height: 45%; }
   .frame-layer { height: var(--layer-h, clamp(600px, 92vh, 900px)); }
   .frame { padding: 24px 12px 12px; }
   .folder-tab { max-width: calc(100% - 110px); }
