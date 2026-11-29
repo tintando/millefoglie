@@ -260,7 +260,7 @@ kbd {
 
 .frame-model { grid-area: model; height: var(--stage-h); }
 .frame-layer { grid-area: layer; height: var(--stage-h); }
-.frame-controls { grid-area: controls; }
+.side-col { grid-area: controls; display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 .frame-sheets { grid-area: sheets; }
 
 /* ---------- Frame ---------- */
@@ -754,15 +754,14 @@ button.placeholder:hover .placeholder-title { text-decoration: underline 1px; te
 }
 .rod-count { margin: 0 0 6px; }
 
-/* The rod box: first in the controls column, level with the 3D view. It grows with
+/* The rods frame: top of the controls column, level with the 3D view. It grows with
    the list up to about seven rows, then scrolls; the heading folds it away. */
 .rod-dock[hidden] { display: none; }
-.rod-dock[hidden] + .group { padding-top: 0; border-top: none; }
 .rod-dock-head {
   display: flex; align-items: baseline; gap: 10px; width: 100%;
   padding: 0; margin: 0 0 6px; border: 0; background: none; cursor: pointer; text-align: left;
 }
-.rod-dock-head .group-heading { margin: 0; }
+.rod-dock-head .sw { align-self: center; }
 .rod-dock-fold {
   margin-left: auto; font: 500 15px/21px var(--sans); color: var(--text);
   text-decoration: underline 1px var(--line); text-underline-offset: 4px;

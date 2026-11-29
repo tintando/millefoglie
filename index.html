@@ -152,19 +152,22 @@
       </section>
 
       <!-- 3. Controls, grouped by what they act on -->
+      <div class="side-col">
+      <!-- Placed rods: a frame of their own at the top of the column, level with the
+           3D view. Grows with the list up to a limit, then scrolls; the heading folds it. -->
+      <section class="frame frame-rods rod-dock" id="rod-dock" aria-labelledby="rods-label" hidden>
+        <span class="frame-label" id="rods-label">Rods</span>
+        <button type="button" class="rod-dock-head" id="rod-dock-toggle" aria-expanded="true" aria-controls="rod-list">
+          <i class="sw sw-rod"></i>
+          <span class="meta" id="rod-dock-count"></span>
+          <span class="rod-dock-fold" id="rod-dock-fold">hide list</span>
+        </button>
+        <div class="rod-list" id="rod-list"></div>
+      </section>
+
       <aside id="sidebar" class="frame frame-controls" aria-labelledby="controls-label">
         <span class="frame-label" id="controls-label">Controls</span>
         <div id="controls-container">
-          <!-- Placed rods, first in the column so they sit level with the 3D view.
-               Grows with the list up to a limit, then scrolls; the heading folds it. -->
-          <section class="group rod-dock" id="rod-dock" aria-label="Rods" hidden>
-            <button type="button" class="rod-dock-head" id="rod-dock-toggle" aria-expanded="true" aria-controls="rod-list">
-              <span class="group-heading">Rods <i class="sw sw-rod"></i></span>
-              <span class="meta" id="rod-dock-count"></span>
-              <span class="rod-dock-fold" id="rod-dock-fold">hide list</span>
-            </button>
-            <div class="rod-list" id="rod-list"></div>
-          </section>
 
           <div class="group">
             <h2 class="group-heading">Slicing</h2>
@@ -297,6 +300,7 @@
           </div>
         </div>
       </aside>
+      </div>
 
       <!-- 4. The packed sheets, drawn the way the cutter will see them -->
       <section class="frame frame-sheets" aria-labelledby="sheets-label">
