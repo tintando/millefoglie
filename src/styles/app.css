@@ -763,9 +763,11 @@ button.placeholder:hover .placeholder-title { text-decoration: underline 1px; te
   padding: 0; margin: 0 0 6px; border: 0; background: none; cursor: pointer; text-align: left;
 }
 .rod-dock-head .group-heading { margin: 0; }
-.rod-dock-caret { margin-left: auto; font: 400 15px var(--mono); color: var(--text-muted); transition: transform 120ms ease-out; }
-.rod-dock-head[aria-expanded="false"] .rod-dock-caret { transform: rotate(-90deg); }
-.rod-dock-head:hover .group-heading { text-decoration: underline 1px; text-underline-offset: 4px; }
+.rod-dock-fold {
+  margin-left: auto; font: 500 15px/21px var(--sans); color: var(--text);
+  text-decoration: underline 1px var(--line); text-underline-offset: 4px;
+}
+.rod-dock-head:hover .rod-dock-fold { text-decoration-color: var(--ink); }
 .rod-dock.collapsed .rod-list { display: none; }
 .rod-dock .rod-list { margin: 0; }
 .rod-dock .rod-count { display: none; }

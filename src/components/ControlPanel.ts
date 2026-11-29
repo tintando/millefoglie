@@ -78,6 +78,8 @@ export class ControlPanel {
       const open = dockToggle.getAttribute('aria-expanded') !== 'true';
       dockToggle.setAttribute('aria-expanded', String(open));
       dock?.classList.toggle('collapsed', !open);
+      const fold = document.getElementById('rod-dock-fold');
+      if (fold) fold.textContent = open ? 'hide list' : 'show list';
     });
     this.rodDiameterNote = document.getElementById('rod-diameter-note');
     this.exportZIPBtn = document.getElementById('export-zip') as HTMLButtonElement;
