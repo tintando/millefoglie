@@ -1,3 +1,4 @@
+import './styles/app.css';
 import { App } from './App';
 
 // Initialize fonts for browser environment (Vite-specific imports)

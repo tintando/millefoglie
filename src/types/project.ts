@@ -23,6 +23,7 @@ export interface ProjectPackingConfig {
   pieceSpacing: number;
   numberHeight: number;
   fastMode: boolean;
+  margin?: number;             // Sheet margin (mm); older projects use the 10 mm default
 }
 
 export interface ProjectUIState {

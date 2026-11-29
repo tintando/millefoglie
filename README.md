@@ -42,7 +42,9 @@ The name is Italian for "thousand leaves", the layered pastry.
 - **Floating-section detection**: contours with nothing beneath them are highlighted, so you know before cutting which pieces need a tab or a support
 - **Nesting**: irregular-polygon packing with rotation, spatial-hash broad phase and polygon-distance narrow phase, run in a Web Worker with live progress and a cancel button
 - **Layer numbering**: single-stroke digits cut into each piece, size configurable
-- **Light and dark themes**: follows the OS, manual override persists, and export colours are fixed so they never follow the theme
+- **Light and dark themes**: a `light · dark · auto` switch that follows the OS on auto and persists an override; the 3D scene and the drawings read the same colour tokens as the page, and export colours are fixed so they never follow the theme
+- **Pack on screen, then download**: packing draws every sheet first (sheet count, paper used per sheet, the layers on each, the margin dashed), from the exported SVG itself; the ZIP is downloaded from there, and a settings change marks the sheets out of date until you re-pack
+- **Sheet margin**: the border kept clear on every edge of a packed sheet, 10 mm by default
 - **Save and reload**: `.mfp` project files carry the mesh, the rods and every setting
 - **Built-in help**: <kbd>?</kbd> opens a reference covering workflow, navigation and rods
 
@@ -73,9 +75,9 @@ npm run benchmark -- --fast  # AABB-only collision, for a quick check
 
 1. **Load a model.** STL, binary or ASCII. It is centred and framed automatically.
 2. **Set layer thickness** to your paper stock, 0.5 mm for heavy card or 0.1 mm for copy paper. This decides the layer count, and the layer count decides everything else.
-3. **Place alignment rods.** Enter rod mode and the rod under the cursor is previewed before you commit it: green rings where it runs inside the model, red arcs where it breaks out, and its holes in the 2D layer preview. Click to place, drag the gizmo to fine-tune. Symmetry mirrors placements across the model's centre and keeps the pair in step from then on.
+3. **Place alignment rods.** Enter rod mode and the rod under the cursor is previewed before you commit it: green rings where it runs inside the model, red dashed arcs where it breaks out, a "✓ fits" or "✗ breaks out" label beside it, and its holes in the 2D layer preview. Click to place, drag the gizmo to fine-tune. Symmetry mirrors placements across the model's centre and keeps the pair in step from then on.
 4. **Scrub the layers.** The slider opens three-quarters up the model, where the geometry is actually interesting, and the 2D preview shows each layer exactly as it will be cut.
-5. **Export**, then cut and stack, threading your dowels through the rod holes as you go.
+5. **Pack and export.** Pack sheets lays the pieces out under Sheets first; download the ZIP from there once they look right, then cut and stack, threading your dowels through the rod holes as you go. The Model and Layer frames can be resized by dragging the divider between them and the edge below them.
 
 ![One exported sheet: pieces from many different layers nested together, each with its layer number cut into it](docs/media/packed-sheet.png)
 
@@ -106,7 +108,7 @@ npm run benchmark -- --fast  # AABB-only collision, for a quick check
 | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> | Nudge the selected rod along X / Y / Z (<kbd>Shift</kbd> reverses) |
 | <kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>Ctrl</kbd>+<kbd>O</kbd> | Save / open project |
 
-Rotation steps (12, so every 30°), the 10 mm sheet margin and the 0.2 mm cut stroke are defaults in `src/packing/types.ts` rather than UI controls.
+Rotation steps (12, so every 30°) and the 0.2 mm cut stroke are defaults in `src/packing/types.ts` rather than UI controls.
 
 </details>
 
@@ -120,7 +122,7 @@ Rotation steps (12, so every 30°), the 10 mm sheet margin and the 0.2 mm cut st
 
 **Numbering.** Layer numbers are cut, not printed, so they have to be strokes rather than filled outlines. The digits are authored as SVG paths in `src/packing/fonts/digits/`, parsed into Bézier strokes at load, and flattened to polylines at the requested size.
 
-**Exports.** `SliceRenderer` is the single renderer behind the on-screen preview and every export path, so what you see is what gets cut. Its colours are a parameter with a fixed default: the preview passes a dark palette in dark mode, exporters pass nothing and get byte-identical output regardless of theme. A `.mfp` project file is a ZIP holding the mesh plus a JSON manifest of rods, settings and UI state, so the layer you were looking at comes back with it.
+**Exports.** `SliceRenderer` is the single renderer behind the on-screen preview and every export path, so what you see is what gets cut. Its colours are a parameter with a fixed default: the preview passes marker colours that it swaps for CSS classes drawn with the theme's tokens, exporters pass nothing and get byte-identical output regardless of theme. A `.mfp` project file is a ZIP holding the mesh plus a JSON manifest of rods, settings and UI state, so the layer you were looking at comes back with it.
 
 ## Scope and known gaps
 
@@ -156,18 +158,21 @@ src/
 │   ├── SliceRenderer.ts        # shared geometry → SVG renderer
 │   ├── SVGExporter.ts          # one layer per sheet
 │   └── ZipExporter.ts          # all layers, zipped
-├── components/                 # Viewer3D, LayerPreview, ControlPanel, RodTool, HelpOverlay
-├── ui/                         # theme manager, DOM helpers
+├── components/                 # Viewer3D, LayerPreview, SheetPreview, ControlPanel, RodTool, HelpOverlay
+├── styles/                     # app.css (design tokens, layout) and self-hosted IBM Plex fonts
+├── ui/                         # theme manager, colour tokens, ruler and segmented controls, DOM helpers
 ├── types/                      # geometry, slice, rod, export, project
 └── App.ts                      # application controller
 ```
 
 ## Built with
 
-TypeScript, Three.js, Vite, JSZip. No UI framework: the interface is plain DOM, with each component binding to markup by ID.
+TypeScript, Three.js, Vite, JSZip. No UI framework and no icon library: the interface is plain DOM and one stylesheet, with each component binding to markup by ID, and type is IBM Plex Sans and Mono, self-hosted so the app works offline.
 
 ## License
 
 MIT, see [LICENSE](LICENSE).
 
 The bundled sample, `public/sample/benchy-low-poly.stl`, is a reduced-triangle version of #3DBenchy by [Creative Tools](https://www.3dbenchy.com/), and is not covered by that licence. #3DBenchy is published under CC BY-ND 4.0: attribution is required, and the licence does not cover redistribution of modified versions such as this reduced one. Deleting `public/sample/` is enough to fall back to the empty viewport.
+
+The IBM Plex fonts in `src/styles/fonts/` are IBM's own woff2 files, unmodified (from `@ibm/plex-sans` 2.0.0 and `@ibm/plex-mono` 2.5.0), and are under the SIL Open Font License 1.1, included as `src/styles/fonts/OFL.txt`.
