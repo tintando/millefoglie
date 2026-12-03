@@ -208,6 +208,9 @@ kbd {
 
 /* ---------- Page ---------- */
 #app { padding: 24px; min-height: 100vh; }
+.credit { margin-top: 32px; }
+.credit .meta { margin: 0; }
+.credit a { color: inherit; }
 
 .masthead {
   display: grid;
