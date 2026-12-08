@@ -354,7 +354,12 @@ kbd {
 }
 .btn-primary:disabled { background: var(--off-tint); }
 .btn kbd { font-size: 14px; }
-.caret { font-family: var(--mono); font-weight: 400; }
+/* Chevron from the design language: a drawn 20px open chevron, 2px ink, that turns up while
+   its menu is open. */
+.caret { width: 20px; height: 20px; flex: none; overflow: visible; }
+.caret path { fill: none; stroke: var(--ink); stroke-width: 2px; vector-effect: non-scaling-stroke; stroke-linejoin: miter; stroke-linecap: butt; }
+.caret g { transform-box: view-box; transform-origin: 12px 12px; transition: transform 120ms ease-out; }
+.overlay-tool:has(.overlay-popover.visible) .caret g { transform: rotate(180deg); }
 
 /* Text-only action inside a row (Hide, Delete) */
 .link-btn {
